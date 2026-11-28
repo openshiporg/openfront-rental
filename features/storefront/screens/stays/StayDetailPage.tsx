@@ -160,7 +160,7 @@ export async function StayDetailPage({ params, searchParams }: { params: Promise
               <div className="stay-know-card">
                 <Clock size={18} strokeWidth={1.6} aria-hidden="true" />
                 <h3>Arrival & departure</h3>
-                <p>Check in {property.checkInFrom ? `from ${property.checkInFrom}` : 'at an agreed time'}{property.checkInUntil ? ` until ${property.checkInUntil}` : ''}. Check out {property.checkOutBy ? `by ${property.checkOutBy}` : 'at an agreed time'}.</p>
+                <p>Check in {property.checkInFrom ? `from ${formatClock(locale, property.checkInFrom)}` : 'at an agreed time'}{property.checkInUntil ? ` until ${formatClock(locale, property.checkInUntil)}` : ''}. Check out {property.checkOutBy ? `by ${formatClock(locale, property.checkOutBy)}` : 'at an agreed time'}.</p>
                 {property.timezone ? <p className="stay-muted">Times are local to the home ({formatZone(locale, property.timezone)}).</p> : null}
               </div>
               <div className="stay-know-card">

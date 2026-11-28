@@ -100,10 +100,30 @@ export function monthIndexOf(iso: string) {
   return { year: Number(iso.slice(0, 4)), monthIndex: Number(iso.slice(5, 7)) - 1 };
 }
 
-/** Monday-first weeks for a month, padded with nulls. */
-export function monthWeeks(year: number, monthIndex: number) {
+/** Regions whose calendars start the week on Sunday (CLDR). Everywhere else starts on Monday. */
+const SUNDAY_FIRST = new Set(['US', 'CA', 'AU', 'MX', 'BR', 'JP', 'KR', 'TW', 'HK', 'PH', 'IN', 'IL', 'ZA', 'CO', 'PE', 'VE', 'AR', 'SG', 'TH', 'ID', 'PK', 'SA', 'KE', 'ZW', 'PR', 'DO', 'GT', 'HN', 'NI', 'PA', 'SV', 'PY', 'BZ', 'JM', 'TT', 'BS', 'AS', 'GU', 'VI', 'UM', 'MH', 'NP', 'BD', 'KH', 'LA', 'MM', 'MO', 'MT', 'PT', 'YE', 'ET', 'BW', 'MZ', 'WS']);
+
+/** 0 when the storefront's locale starts the week on Sunday, 1 for Monday. Same answer on server and client. */
+export function weekStartsOn(locale: string): 0 | 1 {
+  try { return SUNDAY_FIRST.has(new Intl.Locale(locale).maximize().region || '') ? 0 : 1; } catch { return 1; }
+}
+
+/** A day's column in a week that starts on `weekStart`. */
+export function weekColumn(iso: string, weekStart: 0 | 1) {
+  return (new Date(`${iso}T00:00:00Z`).getUTCDay() + 7 - weekStart) % 7;
+}
+
+/** Two-letter weekday headers in the locale's own week order. */
+export function weekdayHeaders(locale: string, weekStart: 0 | 1) {
+  const names = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  // 2026-02-01 is a Sunday.
+  return Array.from({ length: 7 }, (_, index) => names.format(new Date(Date.UTC(2026, 1, 1 + weekStart + index))).slice(0, 2));
+}
+
+/** Weeks for a month in the locale's week order, padded with nulls. */
+export function monthWeeks(year: number, monthIndex: number, weekStart: 0 | 1 = 1) {
   const first = new Date(Date.UTC(year, monthIndex, 1));
-  const offset = (first.getUTCDay() + 6) % 7;
+  const offset = (first.getUTCDay() + 7 - weekStart) % 7;
   const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const cells: (string | null)[] = Array.from({ length: offset }, () => null);
   for (let day = 1; day <= count; day += 1) cells.push(isoFromParts(year, monthIndex, day));

@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import { addDaysIso, addMonths, longDate, monthIndexOf, monthOrdinal, monthTitle, monthWeeks } from '../lib/dates';
+import { addDaysIso, addMonths, longDate, monthIndexOf, monthOrdinal, monthTitle, monthWeeks, weekColumn, weekStartsOn, weekdayHeaders } from '../lib/dates';
 import { formatMoney, formatMoneyCompactParts } from '../lib/format';
 import type { NightAvailability } from '../lib/night-availability';
 import type { NightlyRate } from '../lib/stay-estimate';
@@ -154,7 +154,7 @@ export function StayCalendar({ range, onSelect, earliest, months = 1, monthsAhea
     if (event.key in steps) target = addDaysIso(day, steps[event.key]);
     else if (event.key === 'PageUp' || event.key === 'PageDown') target = shiftMonth(day, event.key === 'PageUp' ? -1 : 1);
     else if (event.key === 'Home' || event.key === 'End') {
-      const weekdayIndex = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+      const weekdayIndex = weekColumn(day, weekStartsOn(locale));
       target = addDaysIso(day, event.key === 'Home' ? -weekdayIndex : 6 - weekdayIndex);
     }
     if (!target) return;
@@ -214,9 +214,9 @@ export function StayCalendar({ range, onSelect, earliest, months = 1, monthsAhea
               <p className="stay-cal-title" id={titleId} aria-live="polite">{monthTitle(locale, year, monthIndex)}</p>
               <div role="grid" aria-labelledby={titleId} aria-label={`${label}, ${monthTitle(locale, year, monthIndex)}`} className="stay-cal-grid">
                 <div role="row" className="stay-cal-weekdays">
-                  {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(day => <span role="columnheader" key={day} aria-hidden="true">{day}</span>)}
+                  {weekdayHeaders(locale, weekStartsOn(locale)).map(day => <span role="columnheader" key={day} aria-hidden="true">{day}</span>)}
                 </div>
-                {monthWeeks(year, monthIndex).map((week, weekIndex) => (
+                {monthWeeks(year, monthIndex, weekStartsOn(locale)).map((week, weekIndex) => (
                   <div role="row" key={weekIndex} className="stay-cal-week">
                     {week.map((day, dayIndex) => {
                       if (!day) return <span role="gridcell" key={dayIndex} className="stay-cal-blank" />;

@@ -14,7 +14,7 @@ import { LegalLinks, legalDocuments } from '../../components/LegalLinks';
 import { checkoutReceiptKeyFor, recoverCheckoutReceipt } from '../../lib/data/checkout-receipt';
 import { getPublicStayQuote } from '../../lib/data/stays';
 import { longDate } from '../../lib/dates';
-import { formatClock, formatGuestParty, formatStayDate } from '../../lib/format';
+import { formatClock, formatGuestParty, formatStayDate, formatZone } from '../../lib/format';
 import { searchQuery } from '../../lib/navigation';
 import { getStorefrontLocale } from '../../lib/data/storefront-locale';
 
@@ -40,7 +40,9 @@ export async function StayCheckoutPage({ params }: { params: Promise<{ quoteToke
   const editHref = `/stays/${encodeURIComponent(listing.slug)}?${query}#book`;
   const image = listing.media?.[0];
   const nights = quote.breakdown?.numberOfNights;
-  const expiry = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(quote.expiresAt));
+  // The saved-price deadline is an instant: show it on the home's clock and say which clock.
+  const expiryZone = (() => { try { new Intl.DateTimeFormat(locale, { timeZone: listing.property?.timezone || 'UTC' }); return listing.property?.timezone || 'UTC'; } catch { return 'UTC'; } })();
+  const expiry = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: expiryZone, timeZoneName: 'short' }).format(new Date(quote.expiresAt));
   const instant = Boolean(listing.instantBook);
   const signInHref = `/account/sign-in?next=${encodeURIComponent(`/checkout/${quoteToken}`)}`;
   const paymentTitle = instant ? (cardPayments ? 'Pay by card after you reserve' : 'Payment arranged with the host') : 'No charge until the host confirms';
@@ -67,7 +69,7 @@ export async function StayCheckoutPage({ params }: { params: Promise<{ quoteToke
           <dl className="stay-itinerary">
             <div><dt>Check-in</dt><dd>{dateLabel(quote.checkInDate)}<small>{property.checkInFrom ? `From ${formatClock(locale, property.checkInFrom)}${property.checkInUntil ? ` until ${formatClock(locale, property.checkInUntil)}` : ''}` : 'Arrival time confirmed with the host'}</small></dd></div>
             <div><dt>Checkout</dt><dd>{dateLabel(quote.checkOutDate)}<small>{property.checkOutBy ? `By ${formatClock(locale, property.checkOutBy)}` : 'Departure time confirmed with the host'}</small></dd></div>
-            <div className="is-wide"><dt>Guests</dt><dd>{formatGuestParty({ adults: quote.adults, children: quote.children || 0, infants: quote.infants || 0, pets: quote.pets || 0 })}{nights ? <small>{nights} {nights === 1 ? 'night' : 'nights'}{property.timezone ? ` · times local to the home (${property.timezone.replaceAll('_', ' ')})` : ''}</small> : null}</dd></div>
+            <div className="is-wide"><dt>Guests</dt><dd>{formatGuestParty({ adults: quote.adults, children: quote.children || 0, infants: quote.infants || 0, pets: quote.pets || 0 })}{nights ? <small>{nights} {nights === 1 ? 'night' : 'nights'}{property.timezone ? ` · times local to the home (${formatZone(locale, property.timezone)})` : ''}</small> : null}</dd></div>
           </dl>
           <div className="stay-panel-foot">
             <Link className="stay-text-link" href={editHref}>Edit dates & guests</Link>
