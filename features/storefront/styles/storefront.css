@@ -141,6 +141,10 @@
 .stay-sheet-nav a { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 0; border-bottom: 1px solid var(--stay-line); font-family: var(--stay-display); font-size: 2rem; letter-spacing: -.02em; line-height: 1.1; text-decoration: none; }
 .stay-sheet-nav a svg { color: var(--stay-faint); }
 .stay-sheet-nav a[aria-current] { color: var(--stay-accent-ink); }
+.stay-sheet-account { margin-top: auto; padding-top: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; color: var(--stay-muted); font-size: .9rem; }
+.stay-sheet-account p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.stay-sheet-account strong { color: var(--stay-ink); font-weight: 600; }
+.stay-sheet-account button { flex: none; }
 .stay-sheet-note { margin-top: auto; padding-top: 2rem; color: var(--stay-muted); font-size: .9rem; }
 
 /* ── Footer ─────────────────────────────────────────────── */
@@ -677,7 +681,7 @@
 .stay-home-row-info h3 { font-size: 1rem; margin: 0; }
 .stay-home-row-info p, .stay-home-row-price p { font-size: .75rem; color: var(--stay-muted); margin: .15rem 0 0; }
 .stay-home-row-price strong { font-size: .92rem; }
-.stay-home-strip { position: relative; min-width: 0; display: grid; grid-template-columns: repeat(14, minmax(24px, 1fr)); gap: 3px; overflow-x: auto; padding-bottom: .5rem; }
+.stay-home-strip { position: relative; min-width: 0; display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; overflow-x: auto; padding-bottom: .5rem; }
 .stay-home-day { position: relative; display: grid; gap: 4px; text-align: center; font-size: .75rem; color: var(--stay-muted); }
 .stay-home-day i { display: block; height: 24px; background: var(--stay-paper-2); border-radius: 3px; }
 .stay-home-day.is-selected.is-free i { background: var(--stay-accent); }

@@ -4,9 +4,10 @@ import { ArrowUpRight, Luggage, Menu, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { signOutGuestAction } from '../lib/data/account-actions';
 import { storefrontNav } from '../lib/navigation';
 
-export function StorefrontNavigation({ active, brandName, brandMark, tagline }: { active: string; brandName: string; brandMark?: ReactNode; tagline?: string }) {
+export function StorefrontNavigation({ active, brandName, brandMark, tagline, guestName }: { active: string; brandName: string; brandMark?: ReactNode; tagline?: string; guestName?: string | null }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -52,7 +53,9 @@ export function StorefrontNavigation({ active, brandName, brandMark, tagline }: 
           ))}
           <Link href="/policies" onClick={() => setOpen(false)}>Booking & policies<ArrowUpRight size={20} aria-hidden="true" /></Link>
         </nav>
-        {tagline ? <p className="stay-sheet-note">{tagline}</p> : null}
+        {guestName
+          ? <form action={signOutGuestAction} className="stay-sheet-account"><p>Signed in as <strong>{guestName}</strong></p><button type="submit" className="stay-button stay-button-quiet">Sign out</button></form>
+          : tagline ? <p className="stay-sheet-note">{tagline}</p> : null}
       </div>
     </>
   );

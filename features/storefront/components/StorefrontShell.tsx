@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import type { CSSProperties, ReactNode } from 'react';
 
+import { getAuthHeaders } from '@/features/dashboard/lib/cookies';
+import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
 import { StoreLogoMark } from '@/features/platform/store-settings/components/StoreLogoMark';
 import { sanitizeStoreLogoSvg } from '@/features/keystone/utils/storeLogo';
 import { DEFAULT_STORE_LOGO_ICON } from '@/features/platform/store-settings/lib/store-logo';
@@ -98,6 +100,10 @@ export async function StorefrontShell({
     return <StorefrontUnavailable status={status} />;
   }
 
+  // The menu names the signed-in guest and offers Sign out; signed out (or unreadable) it stays as it was.
+  const signedIn = Boolean((await getAuthHeaders()).Cookie);
+  const viewer = signedIn ? await keystoneClient<{ authenticatedItem: { name?: string | null; email?: string | null } | null }>(`query StorefrontViewer { authenticatedItem { ... on User { name email } } }`) : null;
+  const guestName = viewer?.success ? viewer.data.authenticatedItem?.name || viewer.data.authenticatedItem?.email || null : null;
   const contactPhone = phoneHref(brand.phone);
   const style: StorefrontStyle = { '--stay-brand-hue': brand.accentHue };
   const mark = <StoreLogoMark logoIcon={sanitizeStoreLogoSvg(brand.logoIcon) ? brand.logoIcon : DEFAULT_STORE_LOGO_ICON} logoColor={brand.logoColor} className="stay-wordmark-mark" />;
@@ -110,7 +116,7 @@ export async function StorefrontShell({
             {mark}
             {brand.name}
           </Link>
-          <StorefrontNavigation active={activeNav} brandName={brand.name} brandMark={mark} tagline={brand.tagline} />
+          <StorefrontNavigation active={activeNav} brandName={brand.name} brandMark={mark} tagline={brand.tagline} guestName={guestName} />
         </div>
       </header>
       <StorefrontLocaleProvider locale={validStorefrontLocale(brand.locale)}>{children}</StorefrontLocaleProvider>
