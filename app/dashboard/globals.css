@@ -199,4 +199,10 @@ textarea {
   [data-sidebar="trigger"] {
     min-width: 2.75rem;
   }
+  /* Text fields, selects and pickers are as tall as the buttons beside them. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], .sr-only, [aria-hidden="true"]),
+  select:not(.sr-only, [aria-hidden="true"]),
+  [role="combobox"] {
+    min-height: 2.75rem;
+  }
 }
