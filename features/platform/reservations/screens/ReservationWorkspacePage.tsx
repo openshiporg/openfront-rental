@@ -63,6 +63,8 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
     { id: 'guest', header: 'Guest', primary: true, cell: (reservation) => {
       const hint = arrivalHint(reservation, propertyToday(operationalTimeZone(reservation)));
       const due = stayBalanceCents(reservation);
+      // A cancelled or no-show stay is not collecting its total any more.
+      const closed = reservation.status === 'cancelled' || reservation.status === 'no_show';
       return <div className="min-w-0 max-w-[16rem]">
         <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || 'Guest pending'}</RowLink>
         <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.testMode ? <span className={cn('font-medium', toneText.warning)}> · Holds no dates</span> : null}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
@@ -70,7 +72,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
         <SubLine mobileOnly="md">{reservation.listing?.title || 'Listing unavailable'} · {plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
         <SubLine mobileOnly="sm">
           {hint ? <span className={cn('font-medium', hint.tone === 'neutral' ? undefined : toneText[hint.tone])}>{hint.label} · </span> : null}
-          <span className={due ? toneText.warning : undefined}>{due ? `${formatMoney(due, reservation.currencyCode)} due` : 'Paid'}</span>
+          {closed ? <span>{reservation.amountPaidCents ? `${formatMoney(reservation.amountPaidCents, reservation.currencyCode)} paid` : 'Nothing paid'}</span> : <span className={due ? toneText.warning : undefined}>{due ? `${formatMoney(due, reservation.currencyCode)} due` : 'Paid'}</span>}
         </SubLine>
       </div>;
     } },
@@ -89,6 +91,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
     { id: 'checks', header: 'Checks', hideBelow: 'lg', cell: (reservation) => <StayChecks reservation={reservation} /> },
     { id: 'balance', header: 'Balance', align: 'right', hideBelow: 'sm', cell: (reservation) => {
       const due = stayBalanceCents(reservation);
+      if (reservation.status === 'cancelled' || reservation.status === 'no_show') return <div><span className="font-medium text-muted-foreground">{reservation.amountPaidCents ? `${formatMoney(reservation.amountPaidCents, reservation.currencyCode)} paid` : 'Nothing paid'}</span><SubLine>of {formatMoney(reservation.totalAmountCents, reservation.currencyCode)}</SubLine></div>;
       return <div><span className={cn('font-medium', due ? toneText.warning : 'text-muted-foreground')}>{due ? formatMoney(due, reservation.currencyCode) : 'Paid'}</span><SubLine>of {formatMoney(reservation.totalAmountCents, reservation.currencyCode)}</SubLine></div>;
     } },
     { id: 'action', header: <span className="sr-only">Next step</span>, align: 'right', hideBelow: 'sm', cell: (reservation) => {
