@@ -99,7 +99,8 @@ export async function HomePage() {
   const workPages = user?.role ? getPlatformNavItemsWithBasePath('/dashboard', user) : []
   const lists = adminMeta?.lists || []
   // Lists are already enhanced with gqlNames from getAdminMetaAction
-  const enhancedLists = lists.filter((list: any) => !list.isHidden)
+  // The raw record lists are for whoever runs the store; other roles work from their pages.
+  const enhancedLists = user?.role?.canManageSettings ? lists.filter((list: any) => !list.isHidden) : []
 
   // Fetch list counts server-side
   let countData: Record<string, number> = {}
@@ -121,7 +122,7 @@ export async function HomePage() {
     { type: 'page' as const, label: 'Dashboard' }
   ]
 
-  if (enhancedLists.length === 0) {
+  if (enhancedLists.length === 0 && workPages.length === 0) {
     return (
       <PageContainer title="Dashboard" header={header} breadcrumbs={breadcrumbs}>
         <EmptyState />
@@ -154,10 +155,10 @@ export async function HomePage() {
             </div>
           </div>
         )}
-        <div className="mb-4">
-          <h2 className="tracking-wide uppercase font-medium mb-2 text-muted-foreground text-sm">
+        {enhancedLists.length > 0 && <details className="mb-4">
+          <summary className="mb-2 flex min-h-11 cursor-pointer items-center text-sm font-medium uppercase tracking-wide text-muted-foreground">
             All records
-          </h2>
+          </summary>
           
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 md:gap-4">
             {enhancedLists.map((list: any) => (
@@ -169,7 +170,7 @@ export async function HomePage() {
               />
             ))}
           </div>
-        </div>
+        </details>}
       </div>
     </PageContainer>
   )

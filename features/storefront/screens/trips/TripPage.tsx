@@ -219,7 +219,7 @@ export async function TripPage({ params, searchParams }: { params: Promise<{ tok
                 <div>
                   <h3>{title}<span className="stay-visually-hidden"> ({state === 'done' ? 'complete' : state === 'current' ? 'next step' : state === 'stopped' ? 'not applicable' : 'upcoming'})</span></h3>
                   <p>{body}</p>
-                  {link ? <a href={link.href}>{link.label}</a> : null}
+                  {link ? <a href={link.href} style={{ display: 'inline-flex', minHeight: 44, alignItems: 'center' }}>{link.label}</a> : null}
                 </div>
               </li>
             ))}

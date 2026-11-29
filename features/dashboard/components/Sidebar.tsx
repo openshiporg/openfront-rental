@@ -91,7 +91,7 @@ export function Sidebar({ adminMeta, user, onOpenDialog }: SidebarProps) {
   )
 
   // Convert lists to sidebar links format
-  const modelLinks = visibleSidebarLists(listsArray as any[], user).map((list: any) => ({
+  const modelLinks = (user?.role?.canManageSettings ? visibleSidebarLists(listsArray as any[], user) : []).map((list: any) => ({
     title: list.label,
     href: `/dashboard/${list.path}`
   }))
@@ -269,8 +269,8 @@ export function Sidebar({ adminMeta, user, onOpenDialog }: SidebarProps) {
         </SidebarGroup>
 
         {/* Models */}
-        <SidebarGroup>
-          <SidebarGroupLabel>Models</SidebarGroupLabel>
+        <SidebarGroup className={modelLinks.length ? undefined : 'hidden'}>
+          <SidebarGroupLabel>Records</SidebarGroupLabel>
           <SidebarMenu className="group-has-[[data-collapsible=icon]]/sidebar-wrapper:hidden">
             <Collapsible
               asChild
@@ -281,7 +281,7 @@ export function Sidebar({ adminMeta, user, onOpenDialog }: SidebarProps) {
                 <CollapsibleTrigger asChild>
                   <SidebarMenuButton>
                     <Package className="h-4 w-4" />
-                    <span>Models</span>
+                    <span>All records</span>
                     <ChevronRight className="ml-auto h-4 w-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
                   </SidebarMenuButton>
                 </CollapsibleTrigger>

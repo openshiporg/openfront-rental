@@ -543,7 +543,7 @@ export async function ReservationDetailPage({
             {guest ? <>
               <LinkRows items={[{ id: guest.id, href: platformDetailPath('guest', guest.id), leading: <Avatar name={guest.name} />, title: guest.name, meta: party || 'Party not recorded', trailing: <StatusBadge status={guest.verificationStatus} /> }]} />
               <DescriptionList items={[
-                { label: <span className="inline-flex items-center gap-1.5"><Mail aria-hidden="true" className="size-3.5" />Email</span>, value: guest.email ? <a href={`mailto:${guest.email}`} className="underline-offset-4 hover:underline">{guest.email}</a> : '—' },
+                { label: <span className="inline-flex items-center gap-1.5"><Mail aria-hidden="true" className="size-3.5" />Email</span>, value: guest.email ? <a href={`mailto:${guest.email}`} className="underline-offset-4 hover:underline [overflow-wrap:anywhere] max-md:inline-flex max-md:min-h-11 max-md:items-center">{guest.email}</a> : '—' },
                 { label: <span className="inline-flex items-center gap-1.5"><Phone aria-hidden="true" className="size-3.5" />Phone</span>, value: guest.phone || '—' },
               ]} />
               {reservation.conversation ? <div className="border-t px-4 py-2.5"><Link href={platformDetailPath('conversation', reservation.conversation.id)} className="inline-flex items-center gap-1.5 text-xs font-medium underline-offset-4 hover:underline max-md:min-h-11"><MessageSquare aria-hidden="true" className="size-3.5" />Open message thread</Link></div> : null}
@@ -554,7 +554,7 @@ export async function ReservationDetailPage({
             <DescriptionList items={[
               { label: 'Agreement', value: reservation.agreement ? <StatusBadge status={reservation.agreement.status} /> : <span className={toneText.warning}>Not issued</span>, hint: reservation.agreement ? <>{reservation.agreement.agreementNumber}{reservation.agreement.signedAt ? <> · signed {formatTimestamp(reservation.agreement.signedAt, timeZone)}</> : ''}</> : undefined },
             ]} />
-            {reservation.agreement ? <div className="border-t px-4 py-2.5"><Link href={platformDetailPath('agreement', reservation.agreement.id)} className="text-xs font-medium underline-offset-4 hover:underline">{canManage ? 'Open agreement · void or send a new link' : 'Open agreement'}</Link></div> : null}
+            {reservation.agreement ? <div className="border-t px-4 py-2.5"><Link href={platformDetailPath('agreement', reservation.agreement.id)} className="text-xs font-medium underline-offset-4 hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">{canManage ? 'Open agreement · void or send a new link' : 'Open agreement'}</Link></div> : null}
           </Section>
 
           <Section title="Calendar" icon={ShieldCheck} count={Number(reservation.calendarBlocksCount ?? reservation.calendarBlocks?.length ?? 0)} footer={Number(reservation.calendarBlocksCount ?? 0) > (reservation.calendarBlocks?.length || 0) ? `Showing the first ${reservation.calendarBlocks?.length || 0} of ${reservation.calendarBlocksCount} blocks.` : undefined} flush>

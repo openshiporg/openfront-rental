@@ -257,7 +257,7 @@ export async function PropertyDetailPage({ params, searchParams }: DetailProps) 
                     </div>
                   </div>
                   {gate.allowed && gate.form ? <details open={!check.ready && firstIncomplete === check.id ? true : undefined} className="group/gate ml-7 mt-3">
-                    <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md border bg-background px-3 text-xs font-medium shadow-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-open/gate:bg-muted/60 [&::-webkit-details-marker]:hidden">{check.ready ? 'Update' : gate.cta}</summary>
+                    <summary className="inline-flex h-8 max-md:h-11 cursor-pointer list-none items-center rounded-md border bg-background px-3 text-xs font-medium shadow-xs transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-open/gate:bg-muted/60 [&::-webkit-details-marker]:hidden">{check.ready ? 'Update' : gate.cta}</summary>
                     <div className="mt-3 rounded-lg border bg-muted/20 p-4">{gate.form}</div>
                   </details> : null}
                   {gate.allowed && gate.href ? <Button asChild size="sm" variant="outline" className="ml-7 mt-3"><Link href={gate.href}><Plus aria-hidden="true" />{gate.cta}</Link></Button> : null}
@@ -560,7 +560,7 @@ export async function GuestDetailPage({ params }: DetailProps) {
       title={<span className="inline-flex items-center gap-3"><Avatar name={guest.name} className="size-9 text-xs" />{guest.name}</span>}
       badges={<StatusBadge status={guest.verificationStatus} />}
       meta={<>
-        <MetaItem icon={Mail}><a href={`mailto:${guest.email}`} className="underline-offset-4 hover:text-foreground hover:underline">{guest.email}</a></MetaItem>
+        <MetaItem icon={Mail}><a href={`mailto:${guest.email}`} className="underline-offset-4 hover:text-foreground hover:underline max-md:inline-flex max-md:min-h-11 max-md:items-center">{guest.email}</a></MetaItem>
         <MetaItem icon={Phone}>{guest.phone || 'No phone'}</MetaItem>
         {guest.preferredLanguage ? <MetaItem>{guest.preferredLanguage}</MetaItem> : null}
       </>}
@@ -712,7 +712,7 @@ export async function AgreementDetailPage({ params, searchParams }: DetailProps)
           </Section>
           {terms ? <Section title="Terms snapshot" icon={ReceiptText} description="The exact terms frozen when this agreement was issued.">
             <details className="group">
-              <summary className="cursor-pointer list-none text-sm font-medium underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show terms</span><span className="hidden group-open:inline">Hide terms</span></summary>
+              <summary className="cursor-pointer list-none text-sm font-medium underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show terms</span><span className="hidden group-open:inline">Hide terms</span></summary>
               <pre className="mt-3 max-h-[28rem] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">{terms}</pre>
             </details>
           </Section> : null}

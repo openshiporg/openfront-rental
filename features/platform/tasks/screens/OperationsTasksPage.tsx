@@ -110,7 +110,7 @@ function TaskCard({ task, members, now, returnTo, canManage }: { task: any; memb
       {blocked ? <TaskAction task={task} action="reopen" returnTo={returnTo}><SubmitButton size="sm" variant="outline" className="h-8 w-full" pendingLabel="Reopening…"><RotateCcw aria-hidden="true" />{task.assignee?.name ? `Reopen for ${task.assignee.name.split(' ')[0]}` : 'Reopen'}</SubmitButton></TaskAction> : null}
 
       <details className="group/task">
-        <summary className="flex cursor-pointer list-none items-center justify-between rounded-md py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between rounded-md py-1 max-md:min-h-11 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
           {task.status === 'assigned' || blocked ? 'Reassign, block, or cancel' : 'Block or cancel'}
           <span className="text-xs uppercase tracking-wide group-open/task:hidden">Open</span><span className="hidden text-xs uppercase tracking-wide group-open/task:inline">Close</span>
         </summary>
