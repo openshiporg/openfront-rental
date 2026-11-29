@@ -71,6 +71,8 @@ export async function getRatePlanEditWorkspace(id: string) {
     ratePlan(where: { id: $id }) {
       id name description status currencyCode baseNightlyRateCents minimumStay maximumStay advanceNoticeHours bookingWindowDays weeklyDiscountBasisPoints monthlyDiscountBasisPoints isDefault
       cancellationPolicy { id name }
+      seasonalRatesCount
+      seasonalRates(orderBy: [{ startDate: asc }, { id: asc }], take: 100) { id name startDate endDate nightlyRateCents adjustmentBasisPoints minimumStay priority isActive }
       listing { id title status currencyCode minimumStay maximumStay advanceNoticeHours bookingWindowDays property { id name } }
     }
     cancellationPolicies(where: $policyWhere, orderBy: [{ name: asc }, { id: asc }], take: 100) { ${policySelection} }
@@ -371,4 +373,73 @@ export async function updateRatePlanAction(_previous: CatalogFormState, formData
   revalidatePath('/dashboard/platform/pricing'); revalidatePath(platformDetailPath('ratePlan', id)); revalidatePath('/dashboard/platform/listings');
   if (plan.listing?.id) revalidatePath(platformDetailPath('listing', plan.listing.id));
   redirect(`${platformDetailPath('ratePlan', id)}?notice=${encodeURIComponent('Rate plan saved.')}`);
+}
+
+/* ----------------------------- seasons ----------------------------- */
+
+function backToPlanSeasons(id: string, outcome: { error?: string; notice?: string }): never {
+  const params = new URLSearchParams();
+  if (outcome.error) params.set('error', outcome.error);
+  if (outcome.notice) params.set('notice', outcome.notice);
+  redirect(`${platformDetailPath('ratePlan', id)}/edit?${params.toString()}#rate-plan-seasons`);
+}
+
+type SeasonInput = { name: string; startDate: string; endDate: string; nightlyRateCents: number | null; adjustmentBasisPoints: number; minimumStay: number | null; priority: number; isActive: boolean };
+
+/** A season has its own nightly rate or a signed percent on the base rate, never both. */
+function seasonInput(formData: FormData): SeasonInput | string {
+  const name = text(formData, 'name'); const startDate = text(formData, 'startDate'); const endDate = text(formData, 'endDate');
+  if (name.length < 2 || name.length > 80) return 'Name the season in 2 to 80 characters.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return 'Choose the first night and the end date.';
+  if (endDate <= startDate) return 'The end date must be after the first night.';
+  const rateText = text(formData, 'nightlyRateCents'); const percentText = text(formData, 'percentChange');
+  if (rateText && percentText && Number(percentText) !== 0) return 'Enter a nightly rate or a percent change, not both.';
+  if (!rateText && !percentText) return 'Enter a nightly rate or a percent change for this season.';
+  let nightlyRateCents: number | null = null; let adjustmentBasisPoints = 0;
+  if (rateText) {
+    const cents = Number(rateText);
+    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > MAX_STORED_CENTS) return 'The nightly rate must be above zero.';
+    nightlyRateCents = cents;
+  } else {
+    const percent = Number(percentText);
+    if (!Number.isFinite(percent) || percent < -100 || percent > 1000 || Math.abs(Math.round(percent * 100) - percent * 100) > 1e-6) return 'The percent change is a number from -100 to 1000, with up to two decimals.';
+    adjustmentBasisPoints = Math.round(percent * 100);
+  }
+  const minimumStay = wholeNumber(formData, 'minimumStay', 1, MAX_SUPPORTED_STAY_NIGHTS, true);
+  if (minimumStay === undefined) return `Minimum stay is a whole number of nights from 1 to ${MAX_SUPPORTED_STAY_NIGHTS}.`;
+  const priority = wholeNumber(formData, 'priority', 0, 1000, true);
+  if (priority === undefined) return 'Priority is a whole number from 0 to 1000.';
+  return { name, startDate, endDate, nightlyRateCents, adjustmentBasisPoints, minimumStay, priority: priority ?? 0, isActive: formData.get('isActive') === 'on' };
+}
+
+function revalidateSeasons(planId: string) {
+  revalidatePath(`${platformDetailPath('ratePlan', planId)}/edit`); revalidatePath(platformDetailPath('ratePlan', planId)); revalidatePath('/dashboard/platform/pricing');
+}
+
+export async function addSeasonalRateAction(formData: FormData) {
+  const planId = text(formData, 'ratePlanId');
+  if (!safeId.test(planId)) redirect('/dashboard/platform/pricing');
+  const input = seasonInput(formData);
+  if (typeof input === 'string') backToPlanSeasons(planId, { error: input });
+  const authority = await keystoneClient<any>(`query SeasonPlanAuthority($id: ID!) { ratePlan(where: { id: $id }) { id } }`, { id: planId });
+  if (!authority.success || !authority.data.ratePlan?.id) backToPlanSeasons(planId, { error: 'This rate plan is unavailable or outside your host scope.' });
+  // The season inherits the plan's host organization through its rate plan relationship.
+  const response = await keystoneClient<any>(`mutation AddSeasonalRate($data: SeasonalRateCreateInput!) { createSeasonalRate(data: $data) { id } }`, { data: { ...input, ratePlan: { connect: { id: planId } } } });
+  revalidateSeasons(planId);
+  if (!response.success || !response.data.createSeasonalRate?.id) backToPlanSeasons(planId, { error: 'The season wasn\u2019t added. Check the dates and try again.' });
+  backToPlanSeasons(planId, { notice: 'Season added.' });
+}
+
+export async function updateSeasonalRateAction(formData: FormData) {
+  const planId = text(formData, 'ratePlanId'); const seasonId = text(formData, 'seasonId');
+  if (!safeId.test(planId)) redirect('/dashboard/platform/pricing');
+  if (!safeId.test(seasonId)) backToPlanSeasons(planId, { error: 'This season is unavailable.' });
+  const input = seasonInput(formData);
+  if (typeof input === 'string') backToPlanSeasons(planId, { error: input });
+  const authority = await keystoneClient<any>(`query SeasonAuthority($id: ID!) { seasonalRate(where: { id: $id }) { id ratePlan { id } } }`, { id: seasonId });
+  if (!authority.success || authority.data.seasonalRate?.ratePlan?.id !== planId) backToPlanSeasons(planId, { error: 'This season is unavailable or belongs to another rate plan.' });
+  const response = await keystoneClient<any>(`mutation UpdateSeasonalRate($id: ID!, $data: SeasonalRateUpdateInput!) { updateSeasonalRate(where: { id: $id }, data: $data) { id } }`, { id: seasonId, data: input });
+  revalidateSeasons(planId);
+  if (!response.success || !response.data.updateSeasonalRate?.id) backToPlanSeasons(planId, { error: 'The season wasn\u2019t saved. Check the dates and try again.' });
+  backToPlanSeasons(planId, { notice: 'Season saved.' });
 }

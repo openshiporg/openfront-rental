@@ -811,7 +811,7 @@ export async function RatePlanDetailPage({ params, searchParams }: DetailProps) 
               { label: 'Updated', value: formatTimestamp(plan.updatedAt) },
             ]} />
           </Section>
-          <Section title="Seasonal overrides" icon={CalendarDays} count={plan.seasonalRatesCount || 0} description={previewLabel(plan.seasonalRates.length, plan.seasonalRatesCount || 0, 'Date-bounded rates. Higher priority wins when windows overlap.')} action={mayPrice ? <Button asChild size="sm" variant="ghost"><Link href={rawRecordPath('seasonal-rates')}>Seasonal-rate records</Link></Button> : undefined} flush>
+          <Section title="Seasonal overrides" icon={CalendarDays} count={plan.seasonalRatesCount || 0} description={previewLabel(plan.seasonalRates.length, plan.seasonalRatesCount || 0, 'Date-bounded rates. Higher priority wins when windows overlap.')} action={mayPrice ? <Button asChild size="sm" variant="ghost"><Link href={`${ratePlanEditPath(id)}#rate-plan-seasons`}>Edit seasons</Link></Button> : undefined} flush>
             {plan.seasonalRates.length ? <DataTable
               rows={plan.seasonalRates}
               getKey={(rate: any) => rate.id}

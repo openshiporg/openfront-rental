@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { Field, Select } from '@/features/platform/operations/components/FormControls';
-import { DetailGrid, EmptyState, PageBody, PageHeader, PlatformPage, Section } from '@/features/platform/operations/components/PlatformUI';
+import { Callout, DetailGrid, EmptyState, PageBody, PageHeader, PlatformPage, Section } from '@/features/platform/operations/components/PlatformUI';
 import { readSearchParams, type PlatformSearchParams } from '@/features/platform/operations/lib/listParams';
 import { platformDetailPath, rawRecordPath } from '@/features/platform/operations/lib/routes';
 import { getRatePlanCreateContext, getRatePlanEditWorkspace } from '../actions/catalogWorkspaces';
 import { RatePlanForm } from '../components/RatePlanForm';
+import { RatePlanSeasons } from '../components/RatePlanSeasons';
 import { listingCreatePath, ratePlanCreatePath, ratePlanEditPath } from '../lib/routes';
 import { CatalogPageState } from './CatalogAccess';
 
@@ -45,8 +46,9 @@ export async function RatePlanCreatePage({ searchParams }: { searchParams?: Plat
   </PlatformPage>;
 }
 
-export async function RatePlanEditPage({ params }: { params: Promise<{ id: string }> }) {
+export async function RatePlanEditPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ error?: string; notice?: string }> }) {
   const { id } = await params;
+  const query = (await searchParams) || {};
   const back = { href: platformDetailPath('ratePlan', id), label: 'Rate plan' };
   const page = { ...pricing, current: 'Edit rate plan', title: 'Edit rate plan', back };
   const capabilities = await getPlatformCapabilities();
@@ -61,11 +63,15 @@ export async function RatePlanEditPage({ params }: { params: Promise<{ id: strin
   return <PlatformPage section={pricing.section} sectionHref={pricing.sectionHref} current={plan.name}>
     <PageHeader back={back} title={`Edit ${plan.name}`} description={`For ${plan.listing.title}${plan.listing.property?.name ? ` · ${plan.listing.property.name}` : ''}`} />
     <PageBody>
+      {query.error ? <Callout live tone="warning" title="That change was not saved">{query.error}</Callout> : null}
+      {query.notice ? <Callout live tone="success" title="Saved">{query.notice}</Callout> : null}
       <div className="max-w-5xl">
         <DetailGrid
-          main={<Section title="Rate plan" flush><RatePlanForm listing={plan.listing} plan={plan} policies={result.data.cancellationPolicies || []} cancelHref={platformDetailPath('ratePlan', id)} /></Section>}
+          main={<>
+            <Section title="Rate plan" flush><RatePlanForm listing={plan.listing} plan={plan} policies={result.data.cancellationPolicies || []} cancelHref={platformDetailPath('ratePlan', id)} /></Section>
+            <RatePlanSeasons planId={plan.id} currency={plan.currencyCode} seasons={plan.seasonalRates || []} total={plan.seasonalRatesCount || 0} restore={Boolean(query.error)} />
+          </>}
           aside={<>
-            <Section title="Seasonal overrides"><p className="text-sm text-muted-foreground">Seasonal windows are edited in the seasonal-rate records.</p><Button asChild size="sm" variant="outline" className="mt-3"><Link href={rawRecordPath('seasonal-rates')}>Seasonal-rate records</Link></Button></Section>
             {recordsLink}
           </>}
         />
