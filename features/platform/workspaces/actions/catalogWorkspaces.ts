@@ -443,3 +443,107 @@ export async function updateSeasonalRateAction(formData: FormData) {
   if (!response.success || !response.data.updateSeasonalRate?.id) backToPlanSeasons(planId, { error: 'The season wasn\u2019t saved. Check the dates and try again.' });
   backToPlanSeasons(planId, { notice: 'Season saved.' });
 }
+
+/* ----------------------------- fees and taxes ----------------------------- */
+
+export async function getListingCharges(id: string) {
+  return catalogQuery(`query ListingCharges($id: ID!) {
+    listing(where: { id: $id }) {
+      id
+      feeDefinitionsCount
+      feeDefinitions(orderBy: [{ createdAt: asc }, { id: asc }], take: 50) { id name feeType calculation amountCents percentageBasisPoints taxable required isActive }
+      taxRulesCount
+      taxRules(orderBy: [{ createdAt: asc }, { id: asc }], take: 50) { id name jurisdiction registrationNumber rateBasisPoints isInclusive isActive }
+    }
+  }`, { id });
+}
+
+/** A percent with up to two decimals as basis points; null when it is not one. */
+function percentBasisPoints(raw: string, max: number): number | null {
+  const percent = Number(raw);
+  if (!raw || !Number.isFinite(percent) || percent < 0 || percent > max || Math.abs(Math.round(percent * 100) - percent * 100) > 1e-6) return null;
+  return Math.round(percent * 100);
+}
+
+const FEE_TYPES = ['cleaning', 'service', 'pet', 'extra_guest', 'resort', 'custom'];
+const FEE_CALCULATIONS = ['fixed', 'per_night', 'per_guest', 'percentage'];
+
+function feeInput(formData: FormData) {
+  const name = text(formData, 'name'); const feeType = text(formData, 'feeType'); const calculation = text(formData, 'calculation');
+  if (name.length < 2 || name.length > 80) return 'Name the fee in 2 to 80 characters.';
+  if (!FEE_TYPES.includes(feeType)) return 'Choose what kind of fee this is.';
+  if (!FEE_CALCULATIONS.includes(calculation)) return 'Choose how the fee is charged.';
+  const amountText = text(formData, 'amountCents'); const percentText = text(formData, 'percent');
+  let amountCents = 0; let percentageBasisPoints = 0;
+  if (calculation === 'percentage') {
+    const points = percentBasisPoints(percentText, 100);
+    if (points === null || points <= 0) return 'Enter the percent for this fee, above 0 and up to 100.';
+    if (amountText && Number(amountText) !== 0) return 'A percent fee has no amount. Clear the amount, or choose another way to charge it.';
+    percentageBasisPoints = points;
+  } else {
+    const cents = Number(amountText);
+    if (!amountText || !Number.isSafeInteger(cents) || cents <= 0 || cents > MAX_STORED_CENTS) return 'Enter the amount of this fee, above zero.';
+    if (percentText && Number(percentText) !== 0) return 'Only a percent fee has a percent. Clear it, or charge the fee as a percent.';
+    amountCents = cents;
+  }
+  return { name, feeType, calculation, amountCents, percentageBasisPoints, taxable: formData.get('taxable') === 'on', required: formData.get('required') === 'on', isActive: formData.get('isActive') === 'on' };
+}
+
+function taxInput(formData: FormData) {
+  const name = text(formData, 'name'); const jurisdiction = text(formData, 'jurisdiction'); const registrationNumber = text(formData, 'registrationNumber');
+  if (name.length < 2 || name.length > 80) return 'Name the tax in 2 to 80 characters.';
+  if (jurisdiction.length > 120) return 'Where it applies can be up to 120 characters.';
+  if (registrationNumber.length > 80) return 'The registration number can be up to 80 characters.';
+  const rateBasisPoints = percentBasisPoints(text(formData, 'ratePercent'), 100);
+  if (rateBasisPoints === null) return 'Enter the tax rate as a percent from 0 to 100, with up to two decimals.';
+  return { name, jurisdiction, registrationNumber, rateBasisPoints, isInclusive: formData.get('isInclusive') === 'on', isActive: formData.get('isActive') === 'on' };
+}
+
+async function saveListingCharge(listingId: string, section: 'fees' | 'taxes', query: string, variables: Record<string, unknown>, field: string, notice: string, failure: string) {
+  const response = await keystoneClient<any>(query, variables);
+  revalidatePath(listingEditBase(listingId)); revalidatePath(platformDetailPath('listing', listingId));
+  if (!response.success || !response.data[field]?.id) backToListingEdit(listingId, section, { error: failure });
+  backToListingEdit(listingId, section, { notice });
+}
+
+/** The fee or tax must belong to this listing; the update itself is still access-checked. */
+async function chargeOfListing(listingId: string, section: 'fees' | 'taxes', list: 'feeDefinition' | 'taxRule', chargeId: string) {
+  if (!safeId.test(chargeId)) backToListingEdit(listingId, section, { error: 'This record is unavailable.' });
+  const response = await keystoneClient<any>(`query ListingChargeAuthority($id: ID!) { ${list}(where: { id: $id }) { id listing { id } } }`, { id: chargeId });
+  if (!response.success || response.data[list]?.listing?.id !== listingId) backToListingEdit(listingId, section, { error: 'This record is unavailable or belongs to another listing.' });
+}
+
+export async function addListingFeeAction(formData: FormData) {
+  const id = text(formData, 'listingId');
+  const input = feeInput(formData);
+  if (typeof input === 'string') backToListingEdit(id, 'fees', { error: input });
+  await editableListing(id, 'fees');
+  // The fee inherits the listing's host organization through its listing relationship.
+  await saveListingCharge(id, 'fees', `mutation AddListingFee($data: FeeDefinitionCreateInput!) { createFeeDefinition(data: $data) { id } }`, { data: { ...input, listing: { connect: { id } } } }, 'createFeeDefinition', 'Fee added.', 'The fee wasn\u2019t added. Check the fields and try again.');
+}
+
+export async function updateListingFeeAction(formData: FormData) {
+  const id = text(formData, 'listingId'); const feeId = text(formData, 'feeId');
+  const input = feeInput(formData);
+  if (typeof input === 'string') backToListingEdit(id, 'fees', { error: input });
+  await editableListing(id, 'fees');
+  await chargeOfListing(id, 'fees', 'feeDefinition', feeId);
+  await saveListingCharge(id, 'fees', `mutation UpdateListingFee($id: ID!, $data: FeeDefinitionUpdateInput!) { updateFeeDefinition(where: { id: $id }, data: $data) { id } }`, { id: feeId, data: input }, 'updateFeeDefinition', 'Fee saved.', 'The fee wasn\u2019t saved. Check the fields and try again.');
+}
+
+export async function addListingTaxAction(formData: FormData) {
+  const id = text(formData, 'listingId');
+  const input = taxInput(formData);
+  if (typeof input === 'string') backToListingEdit(id, 'taxes', { error: input });
+  await editableListing(id, 'taxes');
+  await saveListingCharge(id, 'taxes', `mutation AddListingTax($data: TaxRuleCreateInput!) { createTaxRule(data: $data) { id } }`, { data: { ...input, listing: { connect: { id } } } }, 'createTaxRule', 'Tax added.', 'The tax wasn\u2019t added. Check the fields and try again.');
+}
+
+export async function updateListingTaxAction(formData: FormData) {
+  const id = text(formData, 'listingId'); const taxId = text(formData, 'taxId');
+  const input = taxInput(formData);
+  if (typeof input === 'string') backToListingEdit(id, 'taxes', { error: input });
+  await editableListing(id, 'taxes');
+  await chargeOfListing(id, 'taxes', 'taxRule', taxId);
+  await saveListingCharge(id, 'taxes', `mutation UpdateListingTax($id: ID!, $data: TaxRuleUpdateInput!) { updateTaxRule(where: { id: $id }, data: $data) { id } }`, { id: taxId, data: input }, 'updateTaxRule', 'Tax saved.', 'The tax wasn\u2019t saved. Check the fields and try again.');
+}

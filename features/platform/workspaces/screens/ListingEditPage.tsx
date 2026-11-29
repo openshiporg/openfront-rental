@@ -12,11 +12,12 @@ import { ConfirmSubmitButton, SubmitButton } from '@/features/platform/operation
 import { humanize } from '@/features/platform/operations/lib/operations';
 import { platformDetailPath, rawRecordPath } from '@/features/platform/operations/lib/routes';
 import {
-  addListingMediaAction, allocateListingUnitAction, getListingEditWorkspace, removeListingMediaAction, setListingAmenitiesAction,
+  addListingMediaAction, allocateListingUnitAction, getListingCharges, getListingEditWorkspace, removeListingMediaAction, setListingAmenitiesAction,
   updateListingContentAction, updateListingMediaAction, updateListingRulesAction,
 } from '../actions/catalogWorkspaces';
 import { AMENITY_PAGE_SIZE } from '../lib/amenityPaging';
 import { listingEditPath, ratePlanCreatePath } from '../lib/routes';
+import { ListingCharges } from '../components/ListingCharges';
 import { CatalogPageState } from './CatalogAccess';
 
 type EditProps = { params: Promise<{ id: string }>; searchParams?: Promise<{ error?: string; notice?: string; amenityPage?: string }> };
@@ -40,6 +41,9 @@ export async function ListingEditPage({ params, searchParams }: EditProps) {
   const unshownAttached = Math.max((listing.amenitiesCount || 0) - shownAttached, 0);
   const amenityGroups = (result.data.amenities || []).reduce((groups: Record<string, any[]>, amenity: any) => ({ ...groups, [amenity.category]: [...(groups[amenity.category] || []), amenity] }), {});
   const nextOrder = listing.media.length ? Math.max(...listing.media.map((media: any) => media.order || 0)) + 1 : 0;
+
+  const charges = capabilities.canManagePricing ? await getListingCharges(id) : null;
+  const chargeListing = charges?.data?.listing;
 
   return <PlatformPage section="Listings" sectionHref="/platform/listings" current={listing.title}>
     <PageHeader
@@ -79,6 +83,9 @@ export async function ListingEditPage({ params, searchParams }: EditProps) {
             <div className="sm:col-span-6"><SubmitButton size="sm" pendingLabel="Saving…">Save rules</SubmitButton></div>
           </GuardedForm>
         </Section>
+
+        {chargeListing ? <ListingCharges listingId={listing.id} currency={listing.currencyCode} fees={chargeListing.feeDefinitions || []} feesCount={chargeListing.feeDefinitionsCount || 0} taxes={chargeListing.taxRules || []} taxesCount={chargeListing.taxRulesCount || 0} restore={Boolean(query.error)} /> : null}
+        {charges && !chargeListing ? <Callout tone="warning" title="Fees and taxes could not be loaded">Reload the page to try again.</Callout> : null}
 
         <Section id="listing-unit" title="Unit" icon={KeyRound} description="The physical space this listing sells. Moving it is refused while it has upcoming stays or holds on its current unit.">
           {(result.data.unitOptions || []).length ? <GuardedForm draftKey={`listing-${id}-unit`} action={allocateListingUnitAction} className="flex flex-wrap items-end gap-3">
