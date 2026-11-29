@@ -86,7 +86,7 @@ export function StoreSettingsForm({ settings }: { settings: OperatorMarketplaceS
 
   return (
     <form action={formAction} onInput={trackPreview} data-pinned-save="" className="min-w-0">
-      <div className="grid min-w-0 items-start gap-8 px-4 pb-24 md:px-6 md:pb-8 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid min-w-0 items-start gap-8 px-4 pb-8 md:px-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-8">
           {!settings ? (
             <div className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100" role="status">
@@ -296,7 +296,7 @@ export function StoreSettingsForm({ settings }: { settings: OperatorMarketplaceS
         </aside>
       </div>
 
-      <div className="px-4 pb-8 md:px-6">
+      <div className="md:px-6 md:pb-8">
         <StoreSettingsSaveBar
           isSaving={pending}
           status={state.message || (published ? 'Published on save' : 'Saved as unpublished')}
