@@ -24,6 +24,7 @@ export async function getTodayOverview() {
   const capabilities = await getPlatformCapabilities();
   // Roles that work the homes but not the bookings (housekeeping) get today's task list.
   if (capabilities.known && !capabilities.canReadReservations) return getTaskDay(now);
+  const zoned = capabilities.canReadProperties && capabilities.canReadListings;
   const response = await keystoneClient<any>(`
     query TodayOverview($arrivalDay: ReservationWhereInput!, $departureDay: ReservationWhereInput!, $dueBy: DateTime!, $openTasks: [String!]!) {
       firstZone: properties(where: ${LIVE_PROPERTY}, orderBy: [{ timezone: asc }], take: 1) { timezone }
@@ -53,8 +54,8 @@ export async function getTodayOverview() {
       conversationsCount(where: { status: { equals: "open" } })
     }
   `, {
-    arrivalDay: localToday('checkInDate', now),
-    departureDay: localToday('checkOutDate', now),
+    arrivalDay: localToday('checkInDate', now, zoned),
+    departureDay: localToday('checkOutDate', now, zoned),
     dueBy: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
     openTasks: OPEN_TASK_STATUSES,
   });

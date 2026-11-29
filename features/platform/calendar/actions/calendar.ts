@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { calendarErrorPath, nextCalendarMonth, parseCalendarMonth, validateCalendarBlockRange } from '../lib/calendarRange';
 import { propertyLocalRangeBranches } from '../lib/propertyZones';
 
@@ -24,6 +25,8 @@ export async function getHostCalendar({ month, page = 1, holdPage = 1, listingSe
   const end = `${nextCalendarMonth(activeMonth)}-01`;
   const range = { month: activeMonth, start, end, invalidMonth: invalid };
   const overlap = { startDate: { lt: end }, endDate: { gt: start } };
+  // A filter through a relation the role cannot read is refused by the server, so it is left out for that role.
+  const caps = await getPlatformCapabilities();
   const response = await keystoneClient<any>(`
     query HostCalendar(
       $rowWhere: ListingWhereInput!, $rowTake: Int!, $rowSkip: Int!, $blockableWhere: ListingWhereInput!, $holdWhere: CalendarBlockWhereInput!, $holdSkip: Int!,
@@ -60,11 +63,11 @@ export async function getHostCalendar({ month, page = 1, holdPage = 1, listingSe
     rowSkip: (Math.max(page, 1) - 1) * ROW_PAGE_SIZE,
     // Holds can be placed before a listing goes live or while it is paused; archived inventory is read-only.
     // A title search reaches any holdable listing past the first page of choices.
-    blockableWhere: { status: { in: ['draft', 'published', 'paused'] }, property: { status: { notIn: ['archived'] } }, ...(search ? { title: { contains: search, mode: 'insensitive' } } : {}) },
+    blockableWhere: { status: { in: ['draft', 'published', 'paused'] }, ...(caps.canReadProperties ? { property: { status: { notIn: ['archived'] } } } : {}), ...(search ? { title: { contains: search, mode: 'insensitive' } } : {}) },
     holdSkip,
-    holdWhere: { AND: [overlap, { status: { equals: 'active' } }, { reservation: null }, { reason: { notIn: ['reservation'] } }] },
+    holdWhere: { AND: [overlap, { status: { equals: 'active' } }, ...(caps.canReadReservations ? [{ reservation: null }] : []), { reason: { notIn: ['reservation'] } }] },
     // Each property's own month: the dueAt bounds are applied in the query, before take.
-    inMonth: { OR: propertyLocalRangeBranches(start, end) },
+    inMonth: caps.canReadProperties ? { OR: propertyLocalRangeBranches(start, end) } : { id: { in: [] } },
     turnoverTypes: TURNOVER_TYPES,
     openStatuses: OPEN_TASK_STATUSES,
     now: new Date().toISOString(),
@@ -80,7 +83,7 @@ export async function getHostCalendar({ month, page = 1, holdPage = 1, listingSe
   let blocksError: string | null = null;
   let blocksComplete = true;
   if (listingIds.length) {
-    const where = { AND: [overlap, { status: { equals: 'active' } }, { OR: [{ listing: { id: { in: listingIds } } }, { listing: { accommodationUnit: { id: { in: unitIds } } } }] }] };
+    const where = { AND: [overlap, { status: { equals: 'active' } }, { OR: [{ listing: { id: { in: listingIds } } }, ...(caps.canReadProperties ? [{ listing: { accommodationUnit: { id: { in: unitIds } } } }] : [])] }] };
     for (let page = 0; page < ROW_BLOCK_PAGES; page += 1) {
       const blockResponse = await keystoneClient<any>(`
         query HostCalendarBlocks($where: CalendarBlockWhereInput!, $skip: Int!) {

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { propertyTaskMessages } from '@/features/keystone/utils/propertyTaskLifecycle';
 import {
   OPEN_TASK_LIMIT,
@@ -147,17 +148,22 @@ export async function getOperationsTasks({ q = '', view = 'all', type = 'all', p
 export async function getTaskFormOptions(search = '') {
   const sinceDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const q = search.trim().slice(0, 120);
+  const capabilities = await getPlatformCapabilities();
+  // Teammates are people: a role that cannot see them cannot filter on them either.
+  const memberWhere = capabilities.canSeeOtherPeople || capabilities.canManagePeople
+    ? '{ status: { equals: "active" }, user: { isActive: { equals: true } } }'
+    : '{ status: { equals: "active" } }';
   const contains = { contains: q, mode: 'insensitive' };
   const propertyWhere = { status: { in: ['onboarding', 'active', 'paused'] }, ...(q ? { OR: [{ name: contains }, { listings: { some: { title: contains } } }] } : {}) };
   const stayBase = { status: { in: ['pending', 'confirmed', 'in_stay', 'completed'] }, checkOutDate: { gte: sinceDate } };
   const response = await keystoneClient<any>(`
     query TaskFormOptions($stayWhere: ReservationWhereInput!, $propertyWhere: PropertyWhereInput!) {
-      properties(where: $propertyWhere, orderBy: [{ name: asc }, { id: asc }], take: 200) {
+      properties(where: $propertyWhere, orderBy: [{ name: asc }, { id: asc }], take: 100) {
         id name status timezone hostOrganization { id }
         listings(where: { status: { notIn: ["archived"] } }, orderBy: [{ title: asc }], take: 50) { id title status }
       }
       propertiesCount(where: $propertyWhere)
-      hostMemberships(where: { status: { equals: "active" }, user: { isActive: { equals: true } } }, orderBy: [{ id: asc }], take: 500) {
+      hostMemberships(where: ${memberWhere}, orderBy: [{ id: asc }], take: 500) {
         id hostOrganization { id } user { id name }
       }
       reservations(where: $stayWhere, orderBy: [{ checkInDate: asc }, { id: asc }], take: 300) {

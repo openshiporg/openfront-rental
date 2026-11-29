@@ -26,30 +26,30 @@ export function listingSetup(input: { title?: string | null; description?: strin
 }
 
 /** Where-form of `listingSetup`; `bookableListingIds` comes from the server's complete readiness index. */
-export function listingSetupWhere(bookableListingIds: string[]): Where {
+export function listingSetupWhere(bookableListingIds: string[], readsProperties = true): Where {
   return {
     AND: [
       { title: { not: { equals: '' } } },
       { description: { not: { equals: '' } } },
       { media: { some: {} } },
       { amenities: { some: {} } },
-      { property: { status: { equals: 'active' }, registrationNumber: { not: { equals: '' } } } },
-      { accommodationUnit: { status: { equals: 'available' } } },
+      ...(readsProperties ? [{ property: { status: { equals: 'active' }, registrationNumber: { not: { equals: '' } } } }, { accommodationUnit: { status: { equals: 'available' } } }] : []),
       { id: { in: bookableListingIds } },
     ],
   };
 }
 
 /** Mirrors `propertyReadiness` from the operations library: setup is complete, not necessarily selling. */
-export const propertySetupCompleteWhere: Where = {
+export const propertySetupCompleteWhere = (readsListings = true): Where => ({
   AND: [
     { address: { city: { not: { equals: '' } }, countryCode: { not: { equals: '' } } } },
     { units: { some: {} } },
     { timezone: { not: { equals: '' } } },
     { registrationNumber: { not: { equals: '' } } },
-    { listings: { some: { status: { equals: 'published' } } } },
+    // Judged on what the role can see: listings are left out for a role that cannot read them.
+    ...(readsListings ? [{ listings: { some: { status: { equals: 'published' } } } }] : []),
   ],
-};
+});
 
 /** Where-form of `mappingOperational`: a mapped or published mapping on an active connection. */
 export const operationalMappingWhere: Where = { status: { in: ['mapped', 'published'] }, channelConnection: { status: { equals: 'active' } } };

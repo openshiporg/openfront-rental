@@ -19,7 +19,10 @@ export const platformManagePermissions = [
 export type PlatformManagePermission = (typeof platformManagePermissions)[number];
 
 /** Reads that decide whether a related fact is hidden from this role rather than absent. */
-export const platformReadPermissions = ['canReadProperties', 'canReadListings', 'canReadPricing', 'canReadReservations'] as const;
+export const platformReadPermissions = [
+  'canReadProperties', 'canReadListings', 'canReadCalendar', 'canReadPricing', 'canReadReservations', 'canReadGuests', 'canReadMessages',
+  'canReadChannels', 'canReadPayouts', 'canReadReviews', 'canReadPayments', 'canSeeOtherPeople', 'canManagePeople',
+] as const;
 
 export type PlatformReadPermission = (typeof platformReadPermissions)[number];
 

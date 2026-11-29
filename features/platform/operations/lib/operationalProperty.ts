@@ -28,11 +28,15 @@ export function operationalTimeZoneWhere(timezone: ZoneFilter) {
 }
 
 /** Stays whose `field` is today on their operational property's own clock. */
-export function operationalLocalToday(field: 'checkInDate' | 'checkOutDate', now = new Date()) {
+export function operationalLocalToday(field: 'checkInDate' | 'checkOutDate', now = new Date(), zoned = true): Record<string, unknown> {
+  // A role that cannot read properties and listings cannot filter by a property's clock: the day is UTC's, as for a property with no zone.
+  if (!zoned) return { [field]: { equals: zonedTodayIso('UTC', now) } };
   return { OR: propertyZoneBranches((zone) => zonedTodayIso(zone, now), (day, timezone) => ({ AND: [{ [field]: { equals: day } }, operationalTimeZoneWhere(timezone)] })) };
 }
 
 /** Stays at a property, allocated there or (when unallocated) booked through its listing. */
-export function operationalPropertyIdWhere(propertyId: string) {
+export function operationalPropertyIdWhere(propertyId: string, readsListings = true): Record<string, unknown> {
+  // Without listing access only the allocated unit's property can be matched.
+  if (!readsListings) return { accommodationUnit: { property: { id: { equals: propertyId } } } };
   return { OR: [{ accommodationUnit: { property: { id: { equals: propertyId } } } }, { accommodationUnit: null, listing: { property: { id: { equals: propertyId } } } }] };
 }

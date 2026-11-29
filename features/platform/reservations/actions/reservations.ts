@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { PAGE_SIZE, pageWindow, requestedPage } from '@/features/platform/operations/lib/listParams';
 import { sumByCurrency, type CurrencyTotal } from '@/features/platform/operations/lib/operations';
 import { propertyToday, propertyTodayBoundary } from '@/features/platform/operations/lib/propertyDates';
@@ -131,14 +132,16 @@ export async function getReservationWorkspace(input: { view: ReservationQueue; s
   if (!day) return unavailable;
   // A relation filter (one guest, listing or property, by id) or `range=history` covers the whole
   // history; otherwise the window is open stays plus the last 90 days.
-  const relation = reservationRelationWhere(input);
+  const capabilities = await getPlatformCapabilities();
+  const reads = { guests: capabilities.canReadGuests, listings: capabilities.canReadListings, properties: capabilities.canReadProperties };
+  const relation = reservationRelationWhere(input, reads);
   const scope = relation || input.range === 'history' ? allOf(relation || {}) : reservationScope(now);
-  const searched = allOf(scope, reservationSearchWhere(q));
+  const searched = allOf(scope, reservationSearchWhere(q, reads));
   const filtered = allOf(searched, reservationSourceWhere(source));
   const counts: Record<string, ReservationWhere> = {
     total: scope,
     queried: searched,
-    ...Object.fromEntries(reservationQueues.map((queue) => [`tab_${queue}`, allOf(filtered, reservationQueueWhere(queue, day, now))])),
+    ...Object.fromEntries(reservationQueues.map((queue) => [`tab_${queue}`, allOf(filtered, reservationQueueWhere(queue, day, now, reads))])),
     tile_pending: allOf(scope, reservationQueueWhere('pending', day)),
     tile_confirmed: allOf(scope, reservationQueueWhere('confirmed', day)),
     tile_in_stay: allOf(scope, reservationQueueWhere('in_stay', day)),
@@ -146,7 +149,7 @@ export async function getReservationWorkspace(input: { view: ReservationQueue; s
     tile_arrival_due: allOf(scope, { status: { equals: 'confirmed' } }, day.arrivalDue),
     ...Object.fromEntries(reservationSources.map((id) => [`source_${id}`, allOf(searched, reservationSourceWhere(id))])),
   };
-  const rowsWhere = allOf(filtered, reservationQueueWhere(view, day, now));
+  const rowsWhere = allOf(filtered, reservationQueueWhere(view, day, now, reads));
   const read = (skip: number, withCounts: boolean) => keystoneClient<any>(`
     query ReservationWorkspace($rows: ReservationWhereInput!, $skip: Int!${withCounts ? Object.keys(counts).map((key) => `, $${key}: ReservationWhereInput!`).join('') : ''}) {
       reservations(where: $rows, orderBy: [{ checkInDate: asc }, { confirmationCode: asc }], skip: $skip, take: ${PAGE_SIZE}) {

@@ -484,7 +484,7 @@ export async function InboxTriageWorkspace({ searchParams }: ListProps = {}) {
         { label: 'Open threads', value: data.open, hint: `${data.total} total`, icon: Inbox, href: listHref(INBOX, { view: 'open', q }), active: view === 'open' },
         { label: 'Needs reply', value: needsReply.size, hint: 'latest message is from the guest', tone: needsReply.size ? 'warning' : 'success', icon: MessageSquare, href: listHref(INBOX, { view: 'reply', q }), active: view === 'reply' },
         { label: 'Delivery failed', value: data.failed, hint: 'at least one message failed', tone: data.failed ? 'danger' : 'success', icon: AlertCircle, href: listHref(INBOX, { view: 'failed', q }), active: view === 'failed' },
-        { label: 'Via channels', value: data.viaChannels, hint: 'routed through a connection', icon: RadioTower },
+        ...(result.readsChannels ? [{ label: 'Via channels', value: data.viaChannels, hint: 'routed through a connection', icon: RadioTower }] : []),
       ]} />
       <ListSection
         basePath={INBOX}

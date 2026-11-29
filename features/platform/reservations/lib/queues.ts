@@ -8,6 +8,11 @@ export type ReservationQueue = (typeof reservationQueues)[number];
 
 export type ReservationWhere = Record<string, unknown>;
 
+/** Related records this role can read. A relation it cannot read cannot be filtered on: the server refuses the whole query. */
+export type ReservationReads = { guests: boolean; listings: boolean; properties: boolean };
+const ALL_READS: ReservationReads = { guests: true, listings: true, properties: true };
+const NOTHING: ReservationWhere = { id: { in: [] } };
+
 const OPEN_STATUSES = ['inquiry', 'quoted', 'pending', 'confirmed', 'in_stay'];
 
 export function allOf(...parts: Array<ReservationWhere | null | undefined>): ReservationWhere {
@@ -21,19 +26,20 @@ export function reservationScope(now = new Date()): ReservationWhere {
 }
 
 /** Exact history of one guest, listing or property (by id, never by a name), across all dates. */
-export function reservationRelationWhere(relation: { guest?: string | null; listing?: string | null; property?: string | null }): ReservationWhere | null {
+export function reservationRelationWhere(relation: { guest?: string | null; listing?: string | null; property?: string | null }, reads: ReservationReads = ALL_READS): ReservationWhere | null {
   const safe = (value?: string | null) => (value && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null);
   const parts: ReservationWhere[] = [];
-  if (safe(relation.guest)) parts.push({ guest: { id: { equals: safe(relation.guest) } } });
-  if (safe(relation.listing)) parts.push({ listing: { id: { equals: safe(relation.listing) } } });
+  if (safe(relation.guest)) parts.push(reads.guests ? { guest: { id: { equals: safe(relation.guest) } } } : NOTHING);
+  if (safe(relation.listing)) parts.push(reads.listings ? { listing: { id: { equals: safe(relation.listing) } } } : NOTHING);
   if (safe(relation.property)) {
     const id = safe(relation.property) as string;
-    parts.push({ OR: [{ accommodationUnit: { property: { id: { equals: id } } } }, { accommodationUnit: null, listing: { property: { id: { equals: id } } } }] });
+    parts.push(!reads.properties ? NOTHING : !reads.listings ? { accommodationUnit: { property: { id: { equals: id } } } }
+      : { OR: [{ accommodationUnit: { property: { id: { equals: id } } } }, { accommodationUnit: null, listing: { property: { id: { equals: id } } } }] });
   }
   return parts.length ? allOf(...parts) : null;
 }
 
-export function reservationSearchWhere(q: string): ReservationWhere | null {
+export function reservationSearchWhere(q: string, reads: ReservationReads = ALL_READS): ReservationWhere | null {
   if (!q) return null;
   const contains = { contains: q, mode: 'insensitive' };
   const needle = q.toLowerCase();
@@ -41,10 +47,9 @@ export function reservationSearchWhere(q: string): ReservationWhere | null {
   return {
     OR: [
       { confirmationCode: contains },
-      { guest: { name: contains } },
-      { guest: { email: contains } },
-      { listing: { title: contains } },
-      { listing: { property: { name: contains } } },
+      ...(reads.guests ? [{ guest: { name: contains } }, { guest: { email: contains } }] : []),
+      ...(reads.listings ? [{ listing: { title: contains } }] : []),
+      ...(reads.listings && reads.properties ? [{ listing: { property: { name: contains } } }] : []),
       ...(sources.length ? [{ source: { in: sources } }] : []),
       ...(sources.includes('direct') ? [{ source: { equals: null } }] : []),
     ],
@@ -72,11 +77,11 @@ export interface PropertyDayClauses {
   arrivalDue: ReservationWhere;
 }
 
-export function reservationQueueWhere(queue: ReservationQueue, day: PropertyDayClauses, now = new Date()): ReservationWhere | null {
+export function reservationQueueWhere(queue: ReservationQueue, day: PropertyDayClauses, now = new Date(), reads: ReservationReads = ALL_READS): ReservationWhere | null {
   if (queue === 'pending') return { status: { in: ['inquiry', 'quoted', 'pending'] } };
   if (queue === 'confirmed') return { status: { equals: 'confirmed' } };
-  if (queue === 'arriving_today') return allOf({ status: { equals: 'confirmed' } }, operationalLocalToday('checkInDate', now));
-  if (queue === 'departing_today') return allOf({ status: { equals: 'in_stay' } }, operationalLocalToday('checkOutDate', now));
+  if (queue === 'arriving_today') return allOf({ status: { equals: 'confirmed' } }, operationalLocalToday('checkInDate', now, reads.properties && reads.listings));
+  if (queue === 'departing_today') return allOf({ status: { equals: 'in_stay' } }, operationalLocalToday('checkOutDate', now, reads.properties && reads.listings));
   if (queue === 'in_stay') return { status: { equals: 'in_stay' } };
   if (queue === 'due_out') return allOf({ status: { equals: 'in_stay' } }, day.dueOut);
   if (queue === 'exceptions') {
@@ -84,7 +89,7 @@ export function reservationQueueWhere(queue: ReservationQueue, day: PropertyDayC
       OR: [
         { status: { in: ['cancelled', 'no_show'] } },
         { paymentStatus: { in: ['unpaid', 'refund_pending'] } },
-        { guest: { verificationStatus: { equals: 'rejected' } } },
+        ...(reads.guests ? [{ guest: { verificationStatus: { equals: 'rejected' } } }] : []),
       ],
     };
   }

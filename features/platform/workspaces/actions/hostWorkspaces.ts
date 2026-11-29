@@ -6,12 +6,16 @@ import { PAGE_SIZE } from '@/features/platform/operations/lib/listParams';
 import { isMessageException } from '@/features/platform/operations/lib/operations';
 import { allOf, contains, type Where } from '../lib/paging';
 import { getListingReadinessIndex } from '../lib/readinessIndex';
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import {
   EFFECTIVE_RATE_PLAN_SELECTION, listingSetupWhere, operationalMappingWhere,
   propertySetupCompleteWhere,
 } from '../lib/sellability';
 
 const unavailable = 'Workspace data is temporarily unavailable.';
+// The server refuses a query that filters through a relation the role cannot read, so those
+// filters are left out for that role instead of failing the page.
+const NOTHING: Where = { id: { in: [] } };
 const SCAN_PAGE = 500;
 const SCAN_LIMIT = 5000;
 
@@ -88,12 +92,13 @@ async function effectivePlanIndex() {
 
 export async function getPropertyReadinessWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   // Bookable comes from the server's quote rules, so readers without pricing access see it truly.
   const readiness = await getListingReadinessIndex();
   if (readiness.error) return { data: null, page: 1, error: readiness.error };
   const views: Record<string, Where> = {
     all: {},
-    attention: { AND: [{ status: { not: { equals: 'archived' } } }, { NOT: [propertySetupCompleteWhere] }] },
+    attention: { AND: [{ status: { not: { equals: 'archived' } } }, { NOT: [propertySetupCompleteWhere(caps.canReadListings)] }] },
     // The same server answer as the detail page's listing summary, not a preview of listings.
     ready: { status: { equals: 'active' }, id: { in: readiness.sellablePropertyIds } },
     archived: { status: { equals: 'archived' } },
@@ -126,22 +131,23 @@ export async function getPropertyReadinessWorkspace(input: ListInput = {}) {
 
 export async function getListingReadinessWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const readiness = await getListingReadinessIndex();
   if (readiness.error) return { data: null, page: 1, error: readiness.error };
   const views: Record<string, Where> = {
     all: {},
-    attention: { AND: [{ status: { equals: 'published' } }, { NOT: [listingSetupWhere(readiness.bookableIds)] }] },
+    attention: { AND: [{ status: { equals: 'published' } }, { NOT: [listingSetupWhere(readiness.bookableIds, caps.canReadProperties)] }] },
     published: { status: { equals: 'published' } },
     unpublished: { status: { in: ['draft', 'paused'] } },
   };
-  const search: Where = q ? { OR: [{ title: contains(q) }, { slug: contains(q) }, { property: { name: contains(q) } }, { accommodationUnit: { name: contains(q) } }] } : {};
+  const search: Where = q ? { OR: [{ title: contains(q) }, { slug: contains(q) }, ...(caps.canReadProperties ? [{ property: { name: contains(q) } }, { accommodationUnit: { name: contains(q) } }] : [])] } : {};
   const listing = (where: Where) => ({ list: 'listings', input: 'ListingWhereInput', where });
   const mapping = (where: Where) => ({ list: 'channelListings', input: 'ChannelListingWhereInput', where });
   const counts = countBlock({
     matching: listing(allOf(search, views[view] || {})),
     tabAll: listing(search), tabAttention: listing(allOf(search, views.attention)), tabPublished: listing(allOf(search, views.published)), tabUnpublished: listing(allOf(search, views.unpublished)),
     total: listing({}), published: listing(views.published), attention: listing(views.attention), unpublished: listing(views.unpublished),
-    mappings: mapping({}), mappingsNotOperational: mapping({ NOT: [operationalMappingWhere] }),
+    mappings: mapping({}), mappingsNotOperational: mapping(caps.canReadChannels ? { NOT: [operationalMappingWhere] } : NOTHING),
   });
   return pagedWorkspace(`query ListingReadinessWorkspace($skip: Int!, $take: Int!, ${counts.params}) {
     listings(where: $matching, orderBy: [{ title: asc }, { id: asc }], skip: $skip, take: $take) {
@@ -165,6 +171,7 @@ const activeStayStatuses = ['pending', 'confirmed', 'in_stay'];
 
 export async function getGuestWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const views: Record<string, Where> = {
     all: {},
     upcoming: { reservations: { some: { status: { in: activeStayStatuses } } } },
@@ -197,6 +204,7 @@ export async function getGuestWorkspace(input: ListInput = {}) {
 
 export async function getAgreementWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const awaiting: Where = { status: { in: ['draft', 'sent'] } };
   const views: Record<string, Where> = {
     all: {},
@@ -207,8 +215,8 @@ export async function getAgreementWorkspace(input: ListInput = {}) {
     voided: { status: { equals: 'voided' } },
   };
   const search: Where = q ? { OR: [
-    { agreementNumber: contains(q) }, { title: contains(q) }, { signerEmail: contains(q) }, { guest: { name: contains(q) } },
-    { reservation: { confirmationCode: contains(q) } }, { reservation: { listing: { title: contains(q) } } },
+    { agreementNumber: contains(q) }, { title: contains(q) }, { signerEmail: contains(q) }, ...(caps.canReadGuests ? [{ guest: { name: contains(q) } }] : []),
+    { reservation: { confirmationCode: contains(q) } }, ...(caps.canReadListings ? [{ reservation: { listing: { title: contains(q) } } }] : []),
   ] } : {};
   const agreement = (where: Where) => ({ list: 'stayAgreements', input: 'StayAgreementWhereInput', where });
   const counts = countBlock({
@@ -230,17 +238,18 @@ export async function getAgreementWorkspace(input: ListInput = {}) {
 
 export async function getPricingWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const [pricing, readiness] = await Promise.all([effectivePlanIndex(), getListingReadinessIndex()]);
   if (pricing.error || readiness.error) return { data: null, page: 1, effectivePlanIds: [] as string[], error: pricing.error || readiness.error };
   // A plan priced in another currency than its listing can't sell; listing currencies come from the complete index.
-  const currencyMismatch: Where[] = pricing.currencies.map((currency) => ({ listing: { currencyCode: { equals: currency } }, currencyCode: { not: { equals: currency } } }));
+  const currencyMismatch: Where[] = !caps.canReadListings ? [] : pricing.currencies.map((currency) => ({ listing: { currencyCode: { equals: currency } }, currencyCode: { not: { equals: currency } } }));
   const views: Record<string, Where> = {
     all: {},
-    attention: { OR: [{ status: { not: { equals: 'active' } } }, { baseNightlyRateCents: { lte: 0 } }, { cancellationPolicy: null }, { listing: null }, ...currencyMismatch] },
+    attention: { OR: [{ status: { not: { equals: 'active' } } }, { baseNightlyRateCents: { lte: 0 } }, { cancellationPolicy: null }, ...(caps.canReadListings ? [{ listing: null }] : []), ...currencyMismatch] },
     active: { status: { equals: 'active' } },
     inactive: { status: { not: { equals: 'active' } } },
   };
-  const search: Where = q ? { OR: [{ name: contains(q) }, { listing: { title: contains(q) } }, { cancellationPolicy: { name: contains(q) } }] } : {};
+  const search: Where = q ? { OR: [{ name: contains(q) }, ...(caps.canReadListings ? [{ listing: { title: contains(q) } }] : []), { cancellationPolicy: { name: contains(q) } }] } : {};
   const plan = (where: Where) => ({ list: 'ratePlans', input: 'RatePlanWhereInput', where });
   const unpricedLive: Where = { status: { equals: 'published' }, id: { notIn: readiness.pricedIds } };
   const counts = countBlock({
@@ -283,8 +292,9 @@ async function needsReplyConversationIds() {
 
 export async function getInboxWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const needsReply = await needsReplyConversationIds();
-  if (needsReply.error) return { data: null, page: 1, needsReplyIds: [] as string[], error: needsReply.error };
+  if (needsReply.error) return { data: null, page: 1, needsReplyIds: [] as string[], readsChannels: false, error: needsReply.error };
   const views: Record<string, Where> = {
     all: {},
     reply: { id: { in: needsReply.ids } },
@@ -294,15 +304,16 @@ export async function getInboxWorkspace(input: ListInput = {}) {
     archived: { status: { equals: 'archived' } },
   };
   const search: Where = q ? { OR: [
-    { guest: { name: contains(q) } }, { subject: contains(q) }, { listing: { title: contains(q) } },
-    { reservation: { confirmationCode: contains(q) } }, { messages: { some: { body: contains(q) } } },
+    { subject: contains(q) }, { messages: { some: { body: contains(q) } } },
+    ...(caps.canReadGuests ? [{ guest: { name: contains(q) } }] : []), ...(caps.canReadListings ? [{ listing: { title: contains(q) } }] : []),
+    ...(caps.canReadReservations ? [{ reservation: { confirmationCode: contains(q) } }] : []),
   ] } : {};
   const conversation = (where: Where) => ({ list: 'conversations', input: 'ConversationWhereInput', where });
   const counts = countBlock({
     matching: conversation(allOf(search, views[view] || {})),
     ...Object.fromEntries(Object.entries(views).map(([id, where]) => [`tab${id[0].toUpperCase()}${id.slice(1)}`, conversation(allOf(search, where))])),
     total: conversation({}), open: conversation(views.open), failed: conversation(views.failed),
-    viaChannels: conversation({ NOT: [{ channelConnection: null }] }),
+    viaChannels: conversation(caps.canReadChannels ? { NOT: [{ channelConnection: null }] } : NOTHING),
   });
   const result = await pagedWorkspace(`query InboxWorkspace($skip: Int!, $take: Int!, ${counts.params}) {
     conversations(where: $matching, orderBy: [{ lastMessageAt: desc }, { id: desc }], skip: $skip, take: $take) {
@@ -316,7 +327,7 @@ export async function getInboxWorkspace(input: ListInput = {}) {
     }
     ${counts.fields}
   }`, counts.variables, page);
-  return { ...result, needsReplyIds: needsReply.ids };
+  return { ...result, needsReplyIds: needsReply.ids, readsChannels: caps.canReadChannels };
 }
 
 /* ───────────────────────── Payments ───────────────────────── */
@@ -352,6 +363,7 @@ async function paymentTotals() {
 
 export async function getPaymentWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const views: Record<string, Where> = {
     all: {},
     exceptions: { OR: [
@@ -363,7 +375,7 @@ export async function getPaymentWorkspace(input: ListInput = {}) {
     succeeded: { status: { equals: 'succeeded' } },
   };
   const search: Where = q ? { OR: [
-    { reservation: { confirmationCode: contains(q) } }, { reservation: { guest: { name: contains(q) } } }, { reservation: { listing: { title: contains(q) } } },
+    { reservation: { confirmationCode: contains(q) } }, ...(caps.canReadGuests ? [{ reservation: { guest: { name: contains(q) } } }] : []), ...(caps.canReadListings ? [{ reservation: { listing: { title: contains(q) } } }] : []),
     { providerPaymentId: contains(q) }, { provider: contains(q) },
   ] } : {};
   const payment = (where: Where) => ({ list: 'payments', input: 'PaymentWhereInput', where });
@@ -394,13 +406,14 @@ export async function getPaymentWorkspace(input: ListInput = {}) {
 
 export async function getReviewWorkspace(input: ListInput = {}) {
   const { q, view, page } = listInput(input);
+  const caps = await getPlatformCapabilities();
   const views: Record<string, Where> = {
     all: {},
     recovery: { direction: { equals: 'guest_to_host' }, overallRating: { lte: 3 }, status: { not: { equals: 'removed' } } },
     unpublished: { status: { in: ['draft', 'submitted'] } },
     published: { status: { equals: 'published' } },
   };
-  const search: Where = q ? { OR: [{ listing: { title: contains(q) } }, { guest: { name: contains(q) } }, { reservation: { confirmationCode: contains(q) } }, { body: contains(q) }] } : {};
+  const search: Where = q ? { OR: [...(caps.canReadListings ? [{ listing: { title: contains(q) } }] : []), ...(caps.canReadGuests ? [{ guest: { name: contains(q) } }] : []), ...(caps.canReadReservations ? [{ reservation: { confirmationCode: contains(q) } }] : []), { body: contains(q) }] } : {};
   const review = (where: Where) => ({ list: 'reviews', input: 'ReviewWhereInput', where });
   const rated: Where = { reviewCount: { gt: 0 } };
   const counts = countBlock({

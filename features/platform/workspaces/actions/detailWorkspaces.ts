@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { platformDetailPath } from '@/features/platform/operations/lib/routes';
 import { operationalPropertyIdWhere } from '@/features/platform/operations/lib/operationalProperty';
 import { runHostStayCommand } from '@/features/platform/reservations/actions/reservations';
@@ -29,7 +30,9 @@ async function detailQuery<T>(query: string, variables: Record<string, unknown>)
 
 export async function getPropertyDetailWorkspace(id: string) {
   // Stays at this property by allocation (or, when unallocated, by the booked listing): the same basis as the reservation queue's property filter.
-  const reservationWhere = operationalPropertyIdWhere(id);
+  // A role that cannot read stays or listings gets no stay or hold rows here, not a failed page.
+  const caps = await getPlatformCapabilities();
+  const reservationWhere: Record<string, unknown> = caps.canReadReservations ? operationalPropertyIdWhere(id, caps.canReadListings) : { id: { in: [] } };
   return detailQuery<any>(`query PropertyDetailWorkspace($id: ID!, $reservationWhere: ReservationWhereInput!, $upcomingWhere: ReservationWhereInput!, $blockWhere: CalendarBlockWhereInput!) {
     property(where: { id: $id }) {
       id name internalCode propertyType status timezone registrationNumber checkInFrom checkInUntil checkOutBy internalNotes arrivalInstructions
@@ -56,7 +59,7 @@ export async function getPropertyDetailWorkspace(id: string) {
     id,
     reservationWhere,
     upcomingWhere: { ...reservationWhere, status: { in: ['pending', 'confirmed', 'in_stay'] } },
-    blockWhere: { listing: { property: { id: { equals: id } } } },
+    blockWhere: caps.canReadListings ? { listing: { property: { id: { equals: id } } } } : { id: { in: [] } },
   });
 }
 
