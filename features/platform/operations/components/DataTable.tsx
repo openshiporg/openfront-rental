@@ -5,11 +5,11 @@ import { cn } from '@/lib/utils';
 type Breakpoint = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 const hiddenBelow: Record<Breakpoint, string> = {
-  sm: 'hidden sm:table-cell',
-  md: 'hidden md:table-cell',
-  lg: 'hidden lg:table-cell',
-  xl: 'hidden xl:table-cell',
-  '2xl': 'hidden 2xl:table-cell',
+  sm: 'hidden @2xl:table-cell',
+  md: 'hidden @[52rem]:table-cell',
+  lg: 'hidden @5xl:table-cell',
+  xl: 'hidden @7xl:table-cell',
+  '2xl': 'hidden @[90rem]:table-cell',
 };
 
 export interface Column<T> {
@@ -19,7 +19,7 @@ export interface Column<T> {
   align?: 'left' | 'right' | 'center';
   /** The column that gives way on phones (wraps or truncates). Defaults to the first column. */
   primary?: boolean;
-  /** Hide the column on narrow screens; surface its value in the primary cell with SubLine instead. */
+  /** Hide the column while the table is narrower than this step (measured on the table, not the screen); surface its value in the primary cell with SubLine instead. */
   hideBelow?: Breakpoint;
   className?: string;
   headerClassName?: string;
@@ -39,7 +39,7 @@ export function DataTable<T>({ rows, columns, getKey, rowClassName, caption, foo
   dense?: boolean;
 }) {
   const primaryId = (columns.find((column) => column.primary) || columns[0])?.id;
-  return <div className="relative min-w-0 overflow-x-auto">
+  return <div className="@container relative min-w-0 overflow-x-auto">
     <table className="w-full border-collapse text-sm [&_tbody_tr:last-child>td]:border-b-0">
       {caption ? <caption className="sr-only">{caption}</caption> : null}
       <thead>
@@ -57,7 +57,7 @@ export function DataTable<T>({ rows, columns, getKey, rowClassName, caption, foo
           {columns.map((column) => <td key={column.id} className={cn(
             'border-b px-4 align-middle',
             // Phones: the primary cell takes what is left, so the row never runs past the screen.
-            column.id === primaryId && 'max-sm:w-full max-sm:max-w-0',
+            column.id === primaryId && '@max-2xl:w-full @max-2xl:max-w-0',
             dense ? 'py-2' : 'py-3',
             column.align === 'right' ? 'text-right tabular-nums' : column.align === 'center' ? 'text-center' : 'text-left',
             column.hideBelow && hiddenBelow[column.hideBelow],

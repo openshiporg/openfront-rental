@@ -54,7 +54,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
           <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{formatDay(reservation.checkInDate, { month: 'short' })}</span>
           <span className="mt-0.5 text-base font-semibold tabular-nums">{formatDay(reservation.checkInDate, { day: 'numeric' })}</span>
         </span>
-        <span className="hidden min-w-0 sm:block">
+        <span className="hidden min-w-0 @2xl:block">
           <span className="block text-xs text-muted-foreground">{formatDay(reservation.checkInDate, { weekday: 'short' })}</span>
           {hint ? <span className={cn('block whitespace-nowrap text-xs font-medium', hint.tone === 'neutral' ? 'text-muted-foreground' : toneText[hint.tone])}>{hint.label}</span> : null}
         </span>
@@ -69,14 +69,14 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
         <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || (capabilities.canReadGuests ? 'Guest pending' : reservation.confirmationCode)}</RowLink>
         <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.testMode ? <span className={cn('font-medium', toneText.warning)}> · Holds no dates</span> : null}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
         {/* Values from columns hidden on small screens, each shown once per breakpoint. */}
-        <SubLine mobileOnly="md">{reservation.listing?.title ? `${reservation.listing.title} · ` : ''}{plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
-        <SubLine mobileOnly="sm">
+        <SubLine mobileOnly="xl">{reservation.listing?.title ? `${reservation.listing.title} · ` : ''}{plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
+        <SubLine mobileOnly="lg">
           {hint ? <span className={cn('font-medium', hint.tone === 'neutral' ? undefined : toneText[hint.tone])}>{hint.label} · </span> : null}
           {closed ? <span>{reservation.amountPaidCents ? `${formatMoney(reservation.amountPaidCents, reservation.currencyCode)} paid` : 'Nothing paid'}</span> : <span className={due ? toneText.warning : undefined}>{due ? `${formatMoney(due, reservation.currencyCode)} due` : 'Paid'}</span>}
         </SubLine>
       </div>;
     } },
-    { id: 'stay', header: 'Stay', hideBelow: 'md', cell: (reservation) => <div className="min-w-0 max-w-[18rem]">
+    { id: 'stay', header: 'Stay', hideBelow: 'xl', cell: (reservation) => <div className="min-w-0 max-w-[18rem]">
       {reservation.listing?.title ? <span className="block truncate">{reservation.listing.title}</span> : null}
       <SubLine>{formatDayRange(reservation.checkInDate, reservation.checkOutDate)} · {plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
     </div> },
@@ -85,16 +85,16 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       return <div>
         <StatusBadge status={reservation.status} label={reservationLabel(reservation.status)} tone={operationalTone(reservation.status)} />
         {priority?.tone === 'amber' ? <SubLine className={toneText.warning}>{priority.label}</SubLine> : null}
-        <StayChecks reservation={reservation} className="mt-1.5 flex lg:hidden" />
+        <StayChecks reservation={reservation} className="mt-1.5 flex @7xl:hidden" />
       </div>;
     } },
-    { id: 'checks', header: 'Checks', hideBelow: 'lg', cell: (reservation) => <StayChecks reservation={reservation} /> },
-    { id: 'balance', header: 'Balance', align: 'right', hideBelow: 'sm', cell: (reservation) => {
+    { id: 'checks', header: 'Checks', hideBelow: 'xl', cell: (reservation) => <StayChecks reservation={reservation} /> },
+    { id: 'balance', header: 'Balance', align: 'right', hideBelow: 'lg', cell: (reservation) => {
       const due = stayBalanceCents(reservation);
       if (reservation.status === 'cancelled' || reservation.status === 'no_show') return <div><span className="font-medium text-muted-foreground">{reservation.amountPaidCents ? `${formatMoney(reservation.amountPaidCents, reservation.currencyCode)} paid` : 'Nothing paid'}</span><SubLine>of {formatMoney(reservation.totalAmountCents, reservation.currencyCode)}</SubLine></div>;
       return <div><span className={cn('font-medium', due ? toneText.warning : 'text-muted-foreground')}>{due ? formatMoney(due, reservation.currencyCode) : 'Paid'}</span><SubLine>of {formatMoney(reservation.totalAmountCents, reservation.currencyCode)}</SubLine></div>;
     } },
-    { id: 'action', header: <span className="sr-only">Next step</span>, align: 'right', hideBelow: 'sm', cell: (reservation) => {
+    { id: 'action', header: <span className="sr-only">Next step</span>, align: 'right', hideBelow: 'md', cell: (reservation) => {
       const recommended = recommendedReservationTransition(reservation.status);
       const open = <RowAction><Button asChild size="sm" variant="ghost"><Link href={`${RESERVATIONS}/${reservation.id}`}>Open</Link></Button></RowAction>;
       if (!recommended) return reservation.status === 'completed' ? open : <Muted className="text-xs">Closed</Muted>;

@@ -327,13 +327,13 @@ export async function AgreementLifecycleWorkspace({ searchParams }: ListProps = 
       <RowLink href={platformDetailPath('agreement', agreement.id)}>{agreement.agreementNumber}</RowLink>
       <SubLine>{agreement.title}</SubLine>
       <SubLine mobileOnly="md">{agreement.guest?.name || agreement.signerEmail}</SubLine>
-      <SubLine mobileOnly="lg">{agreement.reservation ? `${agreement.reservation.confirmationCode} · ${formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}` : 'Not linked to a stay'}</SubLine>
+      <SubLine mobileOnly="xl">{agreement.reservation ? `${agreement.reservation.confirmationCode} · ${formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}` : 'Not linked to a stay'}</SubLine>
     </div> },
     { id: 'guest', header: 'Signer', hideBelow: 'md', cell: (agreement) => <div className="min-w-0"><span className="block truncate">{agreement.guest?.name || '—'}</span><SubLine>{agreement.signerEmail}</SubLine></div> },
-    { id: 'stay', header: 'Stay', hideBelow: 'lg', cell: (agreement) => agreement.reservation ? <div className="min-w-0 max-w-xs"><span className="block truncate">{agreement.reservation.listing?.title || 'Stay'}</span><SubLine>{agreement.reservation.confirmationCode} · {formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}</SubLine></div> : <Muted>Not linked</Muted> },
+    { id: 'stay', header: 'Stay', hideBelow: 'xl', cell: (agreement) => agreement.reservation ? <div className="min-w-0 max-w-xs"><span className="block truncate">{agreement.reservation.listing?.title || 'Stay'}</span><SubLine>{agreement.reservation.confirmationCode} · {formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}</SubLine></div> : <Muted>Not linked</Muted> },
     { id: 'status', header: 'Status', cell: (agreement) => <div><StatusBadge status={agreement.status} />{closedStay(agreement) ? <SubLine className={toneText.warning}>Stay {sentence(agreement.reservation.status).toLowerCase()} — review</SubLine> : null}</div> },
-    { id: 'link', header: 'Signing link', hideBelow: 'lg', cell: (agreement) => { const link = signingLink(agreement, now); return <span className={cn('whitespace-nowrap text-sm', link.tone === 'danger' ? toneText.danger : 'text-muted-foreground')}>{agreement.status === 'signed' ? 'Used' : link.label}</span>; } },
-    { id: 'signed', header: 'Signed', hideBelow: 'xl', cell: (agreement) => <Muted className="whitespace-nowrap">{agreement.signedAt ? formatTimestamp(agreement.signedAt) : '—'}</Muted> },
+    { id: 'link', header: 'Signing link', hideBelow: 'xl', cell: (agreement) => { const link = signingLink(agreement, now); return <span className={cn('whitespace-nowrap text-sm', link.tone === 'danger' ? toneText.danger : 'text-muted-foreground')}>{agreement.status === 'signed' ? 'Used' : link.label}</span>; } },
+    { id: 'signed', header: 'Signed', hideBelow: '2xl', cell: (agreement) => <Muted className="whitespace-nowrap">{agreement.signedAt ? formatTimestamp(agreement.signedAt) : '—'}</Muted> },
   ];
 
   return <PlatformPage section="Agreements" sectionHref="/platform/agreements">

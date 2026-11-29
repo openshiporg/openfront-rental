@@ -411,6 +411,7 @@ export function Muted({ children, className }: { children: ReactNode; className?
 }
 
 /** Secondary line under a primary cell; `mobileOnly` shows columns hidden on small screens. */
-export function SubLine({ children, mobileOnly, className }: { children: ReactNode; mobileOnly?: 'sm' | 'md' | 'lg'; className?: string }) {
-  return <span className={cn('mt-0.5 block truncate text-xs text-muted-foreground', mobileOnly === 'sm' && 'sm:hidden', mobileOnly === 'md' && 'md:hidden', mobileOnly === 'lg' && 'lg:hidden', className)}>{children}</span>;
+export function SubLine({ children, mobileOnly, className }: { children: ReactNode; mobileOnly?: 'sm' | 'md' | 'lg' | 'xl'; className?: string }) {
+  // Same steps as DataTable's hideBelow: the line shows while its column is hidden.
+  return <span className={cn('mt-0.5 block truncate text-xs text-muted-foreground', mobileOnly === 'sm' && '@2xl:hidden', mobileOnly === 'md' && '@[52rem]:hidden', mobileOnly === 'lg' && '@5xl:hidden', mobileOnly === 'xl' && '@7xl:hidden', className)}>{children}</span>;
 }
