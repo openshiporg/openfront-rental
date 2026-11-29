@@ -98,9 +98,9 @@ export async function ListingEditPage({ params, searchParams }: EditProps) {
             {Object.entries(amenityGroups).map(([category, amenities]) => <fieldset key={category} className="min-w-0">
               <legend className="text-xs font-medium text-muted-foreground">{humanize(category)}</legend>
               <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {(amenities as any[]).map((amenity) => <label key={amenity.id} className="flex min-w-0 items-center gap-2.5 text-sm">
+                {(amenities as any[]).map((amenity) => <label key={amenity.id} className="flex min-w-0 items-center gap-2.5 text-sm max-md:min-h-11">
                   <input type="hidden" name="shownAmenityId" value={amenity.id} />
-                  <input type="checkbox" name="amenityId" value={amenity.id} defaultChecked={amenity.attached > 0} className="size-4 shrink-0 rounded border-input accent-primary" />
+                  <input type="checkbox" name="amenityId" value={amenity.id} defaultChecked={amenity.attached > 0} className="size-4 shrink-0 rounded border-input accent-primary max-md:size-5" />
                   <span className="min-w-0 truncate">{amenity.name}</span>
                 </label>)}
               </div>

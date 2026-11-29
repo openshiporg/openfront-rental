@@ -70,7 +70,7 @@ export function PageHeader({ title, description, actions, badges, back, meta }: 
   meta?: ReactNode;
 }) {
   return <header className="px-4 pb-5 pt-5 md:px-6 md:pt-6">
-    {back ? <Link href={back.href} className="mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft className="size-4" />{back.label}</Link> : null}
+    {back ? <Link href={back.href} className="mb-3 inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground max-md:mb-1 max-md:min-h-11 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><ArrowLeft className="size-4" />{back.label}</Link> : null}
     <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">

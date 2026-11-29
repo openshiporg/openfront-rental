@@ -47,7 +47,7 @@ export async function PropertyCreatePage() {
                 </li>)}
               </ol>
             </Section>
-            {capabilities.canManageProperties ? <Link href={rawRecordPath('properties')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Property records</Link> : null}
+            {capabilities.canManageProperties ? <Link href={rawRecordPath('properties')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 max-md:py-3.5 hover:text-foreground hover:underline">Property records</Link> : null}
           </>}
         />
       </div>

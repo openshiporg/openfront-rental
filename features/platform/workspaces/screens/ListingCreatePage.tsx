@@ -46,7 +46,7 @@ export async function ListingCreatePage({ searchParams }: { searchParams?: Platf
       <div className="max-w-5xl">
         <DetailGrid
           main={main}
-          aside={<Link href={rawRecordPath('listings')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Listing records</Link>}
+          aside={<Link href={rawRecordPath('listings')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 max-md:py-3.5 hover:text-foreground hover:underline">Listing records</Link>}
         />
       </div>
     </PageBody>

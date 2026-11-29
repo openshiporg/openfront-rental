@@ -13,7 +13,7 @@ import { listingCreatePath, ratePlanCreatePath, ratePlanEditPath } from '../lib/
 import { CatalogPageState } from './CatalogAccess';
 
 const pricing = { section: 'Pricing', sectionHref: '/platform/pricing' };
-const recordsLink = <Link href={rawRecordPath('rate-plans')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Rate-plan records</Link>;
+const recordsLink = <Link href={rawRecordPath('rate-plans')} className="block px-1 text-xs font-medium text-muted-foreground underline-offset-4 max-md:py-3.5 hover:text-foreground hover:underline">Rate-plan records</Link>;
 
 export async function RatePlanCreatePage({ searchParams }: { searchParams?: PlatformSearchParams }) {
   const { get } = await readSearchParams(searchParams);

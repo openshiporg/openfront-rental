@@ -546,7 +546,7 @@ export async function ReservationDetailPage({
                 { label: <span className="inline-flex items-center gap-1.5"><Mail aria-hidden="true" className="size-3.5" />Email</span>, value: guest.email ? <a href={`mailto:${guest.email}`} className="underline-offset-4 hover:underline">{guest.email}</a> : '—' },
                 { label: <span className="inline-flex items-center gap-1.5"><Phone aria-hidden="true" className="size-3.5" />Phone</span>, value: guest.phone || '—' },
               ]} />
-              {reservation.conversation ? <div className="border-t px-4 py-2.5"><Link href={platformDetailPath('conversation', reservation.conversation.id)} className="inline-flex items-center gap-1.5 text-xs font-medium underline-offset-4 hover:underline"><MessageSquare aria-hidden="true" className="size-3.5" />Open message thread</Link></div> : null}
+              {reservation.conversation ? <div className="border-t px-4 py-2.5"><Link href={platformDetailPath('conversation', reservation.conversation.id)} className="inline-flex items-center gap-1.5 text-xs font-medium underline-offset-4 hover:underline max-md:min-h-11"><MessageSquare aria-hidden="true" className="size-3.5" />Open message thread</Link></div> : null}
             </> : <EmptyRow>Guest details pending.</EmptyRow>}
           </Section>
 
