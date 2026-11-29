@@ -1039,7 +1039,7 @@ export async function PaymentDetailPage({ params, searchParams }: DetailProps) {
               { label: 'Status', value: <StatusBadge status={payment.status} /> },
               { label: settled ? 'Amount charged' : 'Amount attempted', value: formatMoney(payment.amountCents, payment.currencyCode) },
               { label: 'Method', value: sentence(payment.paymentMethod) },
-              { label: 'Provider', value: payment.paymentProvider?.name || payment.provider || 'Manual' },
+              { label: 'Provider', value: payment.paymentProvider?.name || providerLabel(payment.provider) },
               { label: 'Provider payment id', value: payment.providerPaymentId ? <span className="font-mono text-xs">{payment.providerPaymentId}</span> : <Muted>Not recorded</Muted> },
                             { label: 'Processed by', value: payment.processedBy?.name || <Muted>Not recorded</Muted> },
               { label: 'Processed', value: formatTimestamp(payment.processedAt) },
@@ -1087,7 +1087,7 @@ export async function PaymentDetailPage({ params, searchParams }: DetailProps) {
           </Section> : null}
           <Section title="Provider" icon={ShieldCheck} flush>
             <DescriptionList items={[
-              { label: 'Adapter', value: payment.paymentProvider?.name || payment.provider || 'Manual' },
+              { label: 'Adapter', value: payment.paymentProvider?.name || providerLabel(payment.provider) },
               { label: 'Installed', value: payment.paymentProvider?.isInstalled ? 'Yes' : 'No' },
               { label: 'Reference', value: payment.providerPaymentId ? 'Recorded' : <span className={toneText.warning}>Not recorded</span> },
             ]} />

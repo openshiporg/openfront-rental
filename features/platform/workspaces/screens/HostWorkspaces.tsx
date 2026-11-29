@@ -576,7 +576,7 @@ export async function PaymentLifecycleWorkspace({ searchParams }: ListProps = {}
       return <div>{payment.refundedAmountCents ? <span className={toneText.warning}>−{formatMoney(payment.refundedAmountCents, payment.currencyCode)}</span> : null}{owed ? <SubLine className={toneText.danger}>{formatMoney(owed, payment.currencyCode)} owed to guest</SubLine> : null}</div>;
     } },
     { id: 'status', header: 'Status', cell: (payment) => <StatusBadge status={payment.status} /> },
-    { id: 'method', header: 'Method', hideBelow: 'lg', cell: (payment) => <div><span>{sentence(payment.paymentMethod)}</span><SubLine>{payment.paymentProvider?.name || payment.provider || 'Manual'}</SubLine></div> },
+    { id: 'method', header: 'Method', hideBelow: 'lg', cell: (payment) => <div><span>{sentence(payment.paymentMethod)}</span><SubLine>{payment.paymentProvider?.name || providerLabel(payment.provider)}</SubLine></div> },
     { id: 'reference', header: 'Provider ref.', hideBelow: 'xl', cell: (payment) => payment.providerPaymentId ? <span className="block max-w-[10rem] truncate font-mono text-xs text-muted-foreground" title={payment.providerPaymentId}>{payment.providerPaymentId}</span> : <Muted>Not recorded</Muted> },
     { id: 'processed', header: 'Processed', hideBelow: 'lg', cell: (payment) => <Muted className="whitespace-nowrap">{payment.processedAt ? formatTimestamp(payment.processedAt) : '—'}</Muted> },
   ];
