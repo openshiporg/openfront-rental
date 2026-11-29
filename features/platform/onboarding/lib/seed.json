@@ -6,8 +6,8 @@
     "publicDescription": "Independent stays with thoughtful details, clear total pricing, and direct relationships with the people who care for each home.",
     "supportEmail": "hello@openship.org",
     "supportPhone": "+1 (518) 555-0142",
-    "supportHours": "Replace with your support hours, for example: Messages answered daily, 8am–8pm Eastern.",
-    "officeAddress": "Replace with your business mailing address.",
+    "supportHours": "Messages answered daily, 8am to 8pm Eastern.",
+    "officeAddress": "214 Warren Street, Suite 3\nHudson, NY 12534",
     "currencyCode": "USD",
     "locale": "en-US",
     "timezone": "America/New_York",
@@ -27,8 +27,8 @@
     "publicBio": "A small team partnering with independent owners to host design-led homes across the Northeast and California.",
     "publicEmail": "hello@openship.org",
     "publicPhone": "+1 (518) 555-0142",
-    "website": "https://housekind.example",
-    "canonicalUrl": "https://housekind.example",
+    "website": "https://housekind.openship.org",
+    "canonicalUrl": "https://housekind.openship.org",
     "federationId": "urn:openfront:host:housekind-collective",
     "dataCustody": "self_hosted",
     "isPublic": true
@@ -130,7 +130,7 @@
       "checkInFrom": "16:00",
       "checkInUntil": "22:00",
       "checkOutBy": "11:00",
-      "arrivalInstructions": "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      "arrivalInstructions": "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       "address": {
         "id": "address_pineglass",
         "addressLine1": "88 Lake Flower Avenue",
@@ -224,7 +224,7 @@
       "checkInFrom": "15:00",
       "checkInUntil": "21:00",
       "checkOutBy": "10:00",
-      "arrivalInstructions": "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      "arrivalInstructions": "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       "address": {
         "id": "address_tidehouse",
         "addressLine1": "12 Headlands Lane",
@@ -319,7 +319,7 @@
       "checkInFrom": "15:00",
       "checkInUntil": "23:00",
       "checkOutBy": "11:00",
-      "arrivalInstructions": "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      "arrivalInstructions": "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       "address": {
         "id": "address_foundry",
         "addressLine1": "214 West Broughton Street",
@@ -408,7 +408,7 @@
       "checkInFrom": "16:00",
       "checkInUntil": "22:00",
       "checkOutBy": "11:00",
-      "arrivalInstructions": "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      "arrivalInstructions": "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       "address": {
         "id": "address_juniper",
         "addressLine1": "6040 Sunset Road",
@@ -497,7 +497,7 @@
       "checkInFrom": "16:00",
       "checkInUntil": "21:00",
       "checkOutBy": "10:00",
-      "arrivalInstructions": "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      "arrivalInstructions": "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       "address": {
         "id": "address_alder",
         "addressLine1": "41 Ridge Run",

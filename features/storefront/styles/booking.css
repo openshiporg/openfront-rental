@@ -170,7 +170,7 @@
 .stay-book-notes li { display: inline-flex; align-items: center; gap: .45rem; }
 .stay-book-notes svg { flex: none; color: var(--stay-accent); }
 .stay-book-help { display: grid; justify-items: center; font-size: .85rem; }
-.stay-book-help a { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; font-weight: 550; color: var(--stay-ink-2); text-decoration: none; }
+.stay-book-help a { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; font-weight: 550; color: var(--stay-ink-2); text-decoration: none; }
 .stay-book-help a:hover { color: var(--stay-ink); text-decoration: underline; }
 
 /* Booking dock (Oil `.mobile-booking`): a floating pill on desktop, a full-width
