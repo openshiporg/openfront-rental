@@ -1,6 +1,6 @@
 /** Labels for the server's per-payment `tenderKind`; `null` means ordinary recorded money. */
 export function tenderLabel(kind?: string | null, reservation?: { testMode?: boolean | null; fixtureOrigin?: string | null } | null) {
-  if (kind === 'test') return 'Stripe test-key card payment · not counted as income';
+  if (kind === 'test') return 'Older card record, from before card payments settled stays · not counted as income';
   if (kind === 'sample') return 'Created by setup · no money was received';
   if (kind === 'unknown') return 'Older record · how it was taken isn’t recorded';
   // Real money recorded on a test booking or a setup sample stay stays real money.
