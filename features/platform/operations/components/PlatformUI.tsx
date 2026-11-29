@@ -132,7 +132,7 @@ export function StatTiles({ items, label = 'Summary' }: { items: StatTile[]; lab
       const body = <>
         <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{Icon ? <Icon className="size-3.5" /> : null}<span className="truncate">{item.label}</span></span>
         <span className={cn('truncate text-2xl font-semibold tabular-nums tracking-tight', toneText[item.tone && item.tone !== 'neutral' ? item.tone : 'neutral'])}>{item.value}</span>
-        {item.hint ? <span className="truncate text-xs text-muted-foreground">{item.hint}</span> : null}
+        {item.hint ? <span className="truncate text-xs text-muted-foreground max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">{item.hint}</span> : null}
       </>;
       const base = 'relative flex min-w-0 flex-col gap-1 bg-card px-4 py-3.5';
       return item.href
@@ -385,7 +385,7 @@ export function LinkRows({ items, empty }: { items: Array<{ id: string; href?: s
     {items.map((item) => {
       const content = <>
         {item.leading ? <span className="shrink-0">{item.leading}</span> : null}
-        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.title}</span>{item.meta ? <span className="mt-0.5 block truncate text-xs text-muted-foreground">{item.meta}</span> : null}</span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{item.title}</span>{item.meta ? <span className="mt-0.5 block truncate text-xs text-muted-foreground max-md:whitespace-normal max-md:[overflow-wrap:anywhere]">{item.meta}</span> : null}</span>
         {item.trailing ? <span className="shrink-0">{item.trailing}</span> : item.href ? <ArrowRight className="size-4 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5" /> : null}
       </>;
       const classes = 'group flex min-w-0 items-center gap-3 px-4 py-3';

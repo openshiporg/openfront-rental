@@ -601,7 +601,7 @@ export async function GuestDetailPage({ params }: DetailProps) {
             <Section title="Payments" icon={Banknote} count={guest.paymentsCount || 0} description={previewLabel(guest.payments.length, guest.paymentsCount || 0)} action={(guest.paymentsCount || 0) > guest.payments.length ? <Button asChild size="sm" variant="ghost"><Link href={searchPath('/dashboard/platform/payments', guest.name)}>Search payments</Link></Button> : undefined} flush>
               <LinkRows
                 empty="No payments recorded."
-                items={guest.payments.map((payment: any) => ({ id: payment.id, href: platformDetailPath('payment', payment.id), title: formatMoney(payment.amountCents, payment.currencyCode), meta: <>{payment.reservation?.confirmationCode || 'Unlinked'} · {payment.provider || 'manual'} · {formatTimestamp(payment.processedAt)}</>, trailing: <StatusBadge status={payment.status} /> }))}
+                items={guest.payments.map((payment: any) => ({ id: payment.id, href: platformDetailPath('payment', payment.id), title: formatMoney(payment.amountCents, payment.currencyCode), meta: <>{payment.reservation?.confirmationCode || 'Unlinked'} · {payment.provider === 'pp_stripe_stripe' ? 'Card' : payment.provider ? sentence(payment.provider) : 'Manual'} · {formatTimestamp(payment.processedAt)}</>, trailing: <StatusBadge status={payment.status} /> }))}
               />
             </Section>
           </TwoColumn>
