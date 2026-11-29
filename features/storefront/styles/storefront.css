@@ -699,7 +699,7 @@
 
 /* Phones: one list of homes on the landing page, calm in-page navigation, full-size taps. */
 .stay-wordmark { min-height: 2.75rem; }
-.stay-breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.stay-breadcrumb a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; }
 @media (max-width: 760px) {
   .stay-home-availability { margin-block: 2rem; }
   .stay-home-date-picker { width: 100%; padding: .5rem; }
