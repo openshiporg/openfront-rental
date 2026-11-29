@@ -206,3 +206,10 @@ textarea {
     min-height: 2.75rem;
   }
 }
+
+/* Forms with a save bar pinned to the bottom on phones: a field brought into view stops above the bar. */
+@media (max-width: 767px) {
+  [data-pinned-save] :is(input, textarea, select, button, [role="combobox"]) {
+    scroll-margin-bottom: 7rem;
+  }
+}

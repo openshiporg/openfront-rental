@@ -85,7 +85,7 @@ export function StoreSettingsForm({ settings }: { settings: OperatorMarketplaceS
   }
 
   return (
-    <form action={formAction} onInput={trackPreview} className="min-w-0">
+    <form action={formAction} onInput={trackPreview} data-pinned-save="" className="min-w-0">
       <div className="grid min-w-0 items-start gap-8 px-4 pb-24 md:px-6 md:pb-8 2xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-8">
           {!settings ? (
