@@ -613,7 +613,7 @@ export async function PaymentLifecycleWorkspace({ searchParams }: ListProps = {}
       <Section title="Payment providers" icon={ShieldCheck} description="Installed adapters. Configuration alone doesn’t confirm the provider is reachable." count={data.providers} flush>
         {providers.length ? <ul className="grid gap-px bg-border sm:grid-cols-2 xl:grid-cols-3">
           {providers.map((provider: any) => <li key={provider.id} className="flex min-w-0 items-center justify-between gap-3 bg-card px-4 py-3">
-            <div className="min-w-0"><p className="truncate text-sm font-medium">{provider.name}</p><p className="truncate font-mono text-xs text-muted-foreground">{provider.code}</p></div>
+            <div className="min-w-0"><p className="truncate text-sm font-medium">{provider.name}</p></div>
             <StatusBadge tone={provider.isInstalled ? 'success' : 'neutral'} label={provider.isInstalled ? 'Installed' : 'Not installed'} />
           </li>)}
         </ul> : <EmptyState compact icon={ShieldCheck} title="No providers configured" description="Add a payment provider to accept card payments." action={<Button asChild size="sm" variant="outline"><Link href="/dashboard/payment-providers">Provider settings</Link></Button>} />}
