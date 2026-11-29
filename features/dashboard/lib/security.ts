@@ -7,7 +7,11 @@ const SAFE_CODES = new Set([
   'KS_AUTHENTICATION_FAILURE', 'KS_USER_INPUT_ERROR',
 ]);
 
-export function safeErrorSummary(error: unknown): { message: string; codes: string[] } {
+// Schema-level refusals name only lists and fields (never values), so they are safe to log and make a
+// role's missing read access diagnosable.
+const SCHEMA_REFUSAL = /^You do not have access to perform '(?:filter|orderBy)' operations on the fields \[[\w.",\s]*\]\.?$|^Nested GraphQL list selections exceed the maximum multiplier \(\d+\)\.?$/;
+
+export function safeErrorSummary(error: unknown): { message: string; codes: string[]; refused?: string[] } {
   const errors = (error as { response?: { errors?: unknown } } | null)?.response?.errors;
   const codes = Array.isArray(errors)
     ? errors.flatMap((entry) => {
@@ -16,7 +20,10 @@ export function safeErrorSummary(error: unknown): { message: string; codes: stri
       })
     : [];
   // Deliberately use a fixed message, not error.message or GraphQL/provider text.
-  return { message: PUBLIC_REQUEST_ERROR, codes: [...new Set(codes)] };
+  const refused = Array.isArray(errors)
+    ? errors.flatMap((entry) => (typeof entry?.message === 'string' && SCHEMA_REFUSAL.test(entry.message) ? [entry.message] : []))
+    : [];
+  return { message: PUBLIC_REQUEST_ERROR, codes: [...new Set(codes)], ...(refused.length ? { refused: [...new Set(refused)].slice(0, 5) } : {}) };
 }
 
 // Keystone codes whose messages are written for the person filling the form.
