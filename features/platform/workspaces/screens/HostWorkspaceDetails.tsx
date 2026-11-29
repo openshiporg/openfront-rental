@@ -25,7 +25,7 @@ import {
   formatDayRange, formatMoney, formatTimestamp, humanize, isPast, nightsBetween,
   operationalTone, plural, propertyReadiness, sentence, type OperationalTone,
 } from '@/features/platform/operations/lib/operations';
-import { isRealTender, tenderLabel } from '@/features/platform/operations/lib/provenance';
+import { isRealTender, tenderLabel, providerLabel } from '@/features/platform/operations/lib/provenance';
 import { platformDetailPath, rawRecordPath } from '@/features/platform/operations/lib/routes';
 import { cn } from '@/lib/utils';
 import { RefundActions } from '@/features/platform/reservations/screens/ReservationDetailPage';
@@ -1010,7 +1010,7 @@ export async function PaymentDetailPage({ params, searchParams }: DetailProps) {
       meta={<>
         <MetaItem icon={CalendarDays}>{payment.reservation?.confirmationCode || 'Not linked to a stay'}</MetaItem>
         {guest?.name ? <MetaItem icon={UserRound}>{guest.name}</MetaItem> : null}
-        <MetaItem icon={Banknote}>{sentence(payment.paymentMethod)} · {payment.paymentProvider?.name || payment.provider || 'Manual'}</MetaItem>
+        <MetaItem icon={Banknote}>{sentence(payment.paymentMethod)} · {payment.paymentProvider?.name || providerLabel(payment.provider)}</MetaItem>
       </>}
       actions={<RecordLink href={rawRecordPath('payments', id)}>View record</RecordLink>}
     />

@@ -344,10 +344,10 @@ async function paymentTotals() {
   try {
     const [payments, refunds] = await Promise.all([
       scan<any>('Settled payments', `query SettledPaymentScan($skip: Int!, $take: Int!) {
-        items: payments(where: { status: { in: ["succeeded", "partially_refunded", "refunded"] }, NOT: [{ provider: { equals: "pp_stripe_stripe" } }] }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents refundedAmountCents currencyCode tenderKind }
+        items: payments(where: { status: { in: ["succeeded", "partially_refunded", "refunded"] } }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents refundedAmountCents currencyCode tenderKind }
       }`, 20_000),
       scan<any>('Open refunds', `query OpenRefundScan($skip: Int!, $take: Int!) {
-        items: refunds(where: { status: { in: ["pending", "processing", "failed"] }, NOT: [{ payment: { provider: { equals: "pp_stripe_stripe" } } }, { payment: null, reservation: { testMode: { equals: true } } }] }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents currencyCode payment { tenderKind } }
+        items: refunds(where: { status: { in: ["pending", "processing", "failed"] }, NOT: [{ payment: null, reservation: { testMode: { equals: true } } }] }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents currencyCode payment { tenderKind } }
       }`),
     ]);
     const real = (kind?: string | null) => !kind || !['test', 'sample'].includes(kind);

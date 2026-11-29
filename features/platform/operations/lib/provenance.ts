@@ -10,6 +10,14 @@ export function tenderLabel(kind?: string | null, reservation?: { testMode?: boo
   return null;
 }
 
+/** A payment provider's stored code as a name a person reads: pp_stripe_stripe is Stripe. */
+export function providerLabel(code?: string | null) {
+  if (!code) return 'Manual';
+  if (code === 'pp_system_default' || code === 'manual') return 'Recorded by staff';
+  const name = /^pp_([a-z0-9]+)/.exec(code)?.[1] || code;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** Whether a payment's money counts as real money in totals. */
 export function isRealTender(kind?: string | null) {
   return kind !== 'test' && kind !== 'sample';

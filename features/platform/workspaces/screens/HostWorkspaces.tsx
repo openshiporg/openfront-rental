@@ -19,7 +19,7 @@ import { listHref, pickView, readSearchParams, type PlatformSearchParams } from 
 import {
   formatDayRange, formatMoney, formatTimestamp, humanize, operationalTone, plural, propertyReadiness, sentence,
 } from '@/features/platform/operations/lib/operations';
-import { isRealTender, tenderLabel } from '@/features/platform/operations/lib/provenance';
+import { isRealTender, tenderLabel, providerLabel } from '@/features/platform/operations/lib/provenance';
 import { platformCreatePath, platformDetailPath } from '@/features/platform/operations/lib/routes';
 import { cn } from '@/lib/utils';
 import {
@@ -567,7 +567,7 @@ export async function PaymentLifecycleWorkspace({ searchParams }: ListProps = {}
         ? <SubLine className={isRealTender(payment.tenderKind) ? undefined : toneText.warning}>{tenderLabel(payment.tenderKind, payment.reservation)}</SubLine> : null}
       {payment.errorMessage ? <SubLine className={toneText.danger}>{payment.errorMessage}</SubLine> : null}
       {refundCell(payment) ? <SubLine mobileOnly="md">{refundCell(payment)}</SubLine> : null}
-      <SubLine mobileOnly="lg">{sentence(payment.paymentMethod)} · {payment.paymentProvider?.name || payment.provider || 'Manual'}{payment.processedAt ? <> · {formatTimestamp(payment.processedAt)}</> : ''}</SubLine>
+      <SubLine mobileOnly="lg">{sentence(payment.paymentMethod)} · {payment.paymentProvider?.name || providerLabel(payment.provider)}{payment.processedAt ? <> · {formatTimestamp(payment.processedAt)}</> : ''}</SubLine>
     </div> },
     { id: 'amount', header: 'Amount', align: 'right', cell: (payment) => <span className="font-medium">{formatMoney(payment.amountCents, payment.currencyCode)}</span> },
     { id: 'refunded', header: 'Refunds', align: 'right', hideBelow: 'md', cell: (payment) => {
@@ -586,7 +586,7 @@ export async function PaymentLifecycleWorkspace({ searchParams }: ListProps = {}
     <PageBody>
       {result.error || !data ? <WorkspaceUnavailable retryHref={PAYMENTS} error={result.error} /> : <>
       <StatTiles items={[
-        { label: 'Recorded net', value: totals?.settledNet ? formatCurrencyTotals(moneyByCurrency(totals.settledNet), 'None') : 'Unavailable', hint: totals?.settledNet ? `${plural(data.settled, 'settled payment')}, less refunds · stays that hold no dates excluded` : totals?.error, icon: Banknote, href: listHref(PAYMENTS, { q }), active: view === 'all' },
+        { label: 'Recorded net', value: totals?.settledNet ? formatCurrencyTotals(moneyByCurrency(totals.settledNet), 'None') : 'Unavailable', hint: totals?.settledNet ? 'settled payments, less refunds' : totals?.error, icon: Banknote, href: listHref(PAYMENTS, { q }), active: view === 'all' },
         { label: 'Processing', value: data.processing, hint: 'provider outcome pending', icon: RefreshCcw, href: listHref(PAYMENTS, { view: 'processing', q }), active: view === 'processing' },
         { label: 'Exceptions', value: data.exceptions, hint: refundsOwed.length ? `${formatCurrencyTotals(refundsOwed, '')} in refunds owed` : 'failed, refunded, or refund owed', tone: data.exceptions ? 'warning' : 'success', icon: AlertCircle, href: listHref(PAYMENTS, { view: 'exceptions', q }), active: view === 'exceptions' },
         { label: 'Providers installed', value: data.providersInstalled, hint: `${data.providers} configured`, icon: ShieldCheck },
