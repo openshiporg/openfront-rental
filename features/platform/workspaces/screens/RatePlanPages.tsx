@@ -9,6 +9,7 @@ import { readSearchParams, type PlatformSearchParams } from '@/features/platform
 import { platformDetailPath, rawRecordPath } from '@/features/platform/operations/lib/routes';
 import { getRatePlanCreateContext, getRatePlanEditWorkspace } from '../actions/catalogWorkspaces';
 import { RatePlanForm } from '../components/RatePlanForm';
+import { RatePlanPolicies } from '../components/RatePlanPolicies';
 import { RatePlanSeasons } from '../components/RatePlanSeasons';
 import { listingCreatePath, ratePlanCreatePath, ratePlanEditPath } from '../lib/routes';
 import { CatalogPageState } from './CatalogAccess';
@@ -70,6 +71,7 @@ export async function RatePlanEditPage({ params, searchParams }: { params: Promi
           main={<>
             <Section title="Rate plan" flush><RatePlanForm listing={plan.listing} plan={plan} policies={result.data.cancellationPolicies || []} cancelHref={platformDetailPath('ratePlan', id)} /></Section>
             <RatePlanSeasons planId={plan.id} currency={plan.currencyCode} seasons={plan.seasonalRates || []} total={plan.seasonalRatesCount || 0} restore={Boolean(query.error)} />
+            <RatePlanPolicies planId={plan.id} policies={result.data.cancellationPolicies || []} currentId={plan.cancellationPolicy?.id} restore={Boolean(query.error)} />
           </>}
           aside={<>
             {recordsLink}

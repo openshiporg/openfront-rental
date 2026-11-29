@@ -51,7 +51,7 @@ export async function getListingEditWorkspace(id: string, amenityPage = 1) {
   }`, { id, amenitySkip: (page - 1) * AMENITY_PAGE_SIZE, amenityTake: AMENITY_PAGE_SIZE });
 }
 
-const policySelection = 'id name version summary fullTerms';
+const policySelection = 'id name version policyType summary fullTerms freeCancellationHours rules';
 
 export async function getRatePlanCreateContext(listingId?: string | null) {
   if (!listingId) {
@@ -546,4 +546,78 @@ export async function updateListingTaxAction(formData: FormData) {
   await editableListing(id, 'taxes');
   await chargeOfListing(id, 'taxes', 'taxRule', taxId);
   await saveListingCharge(id, 'taxes', `mutation UpdateListingTax($id: ID!, $data: TaxRuleUpdateInput!) { updateTaxRule(where: { id: $id }, data: $data) { id } }`, { id: taxId, data: input }, 'updateTaxRule', 'Tax saved.', 'The tax wasn\u2019t saved. Check the fields and try again.');
+}
+
+/* ----------------------------- cancellation policies ----------------------------- */
+
+function backToPlanPolicies(id: string, outcome: { error?: string; notice?: string }): never {
+  const params = new URLSearchParams();
+  if (outcome.error) params.set('error', outcome.error);
+  if (outcome.notice) params.set('notice', outcome.notice);
+  redirect(`${platformDetailPath('ratePlan', id)}/edit?${params.toString()}#cancellation-policies`);
+}
+
+const POLICY_TYPES = ['flexible', 'moderate', 'firm', 'strict', 'non_refundable', 'custom'];
+
+/** Refund windows are rows of hours before check-in and a percent; blank rows are skipped. */
+function policyInput(formData: FormData) {
+  const name = text(formData, 'name'); const version = text(formData, 'version'); const policyType = text(formData, 'policyType');
+  const summary = text(formData, 'summary'); const fullTerms = text(formData, 'fullTerms');
+  if (name.length < 2 || name.length > 100) return 'Name the policy in 2 to 100 characters.';
+  if (!version || version.length > 40) return 'Give the policy a version, up to 40 characters.';
+  if (!POLICY_TYPES.includes(policyType)) return 'Choose the type of policy.';
+  if (summary.length > 1000) return 'The summary can be up to 1000 characters.';
+  if (fullTerms.length > 3000) return 'The full terms can be up to 3000 characters.';
+  const freeHours = wholeNumber(formData, 'freeCancellationHours', 0, 8760, true);
+  if (freeHours === undefined) return 'Full refund after booking is a whole number of hours from 0 to 8760.';
+  const hours = formData.getAll('ruleHours').map((value) => String(value).trim());
+  const percents = formData.getAll('rulePercent').map((value) => String(value).trim());
+  if (hours.length !== percents.length || hours.length > 20) return 'The refund windows could not be read. Reload the page and try again.';
+  const rules: Array<{ hoursBeforeCheckIn: number; refundBasisPoints: number }> = [];
+  for (let index = 0; index < hours.length; index += 1) {
+    if (!hours[index] && !percents[index]) continue;
+    if (!hours[index] || !percents[index]) return `Window ${index + 1} needs both the hours and the percent, or neither.`;
+    const hoursBeforeCheckIn = Number(hours[index]);
+    if (!Number.isSafeInteger(hoursBeforeCheckIn) || hoursBeforeCheckIn < 0 || hoursBeforeCheckIn > 8760) return `Window ${index + 1}: hours before check-in is a whole number from 0 to 8760.`;
+    const refundBasisPoints = percentBasisPoints(percents[index], 100);
+    if (refundBasisPoints === null) return `Window ${index + 1}: the percent refunded is from 0 to 100, with up to two decimals.`;
+    if (rules.some((rule) => rule.hoursBeforeCheckIn === hoursBeforeCheckIn)) return `Two windows use ${hoursBeforeCheckIn} hours. Give each window its own hours.`;
+    rules.push({ hoursBeforeCheckIn, refundBasisPoints });
+  }
+  rules.sort((a, b) => b.hoursBeforeCheckIn - a.hoursBeforeCheckIn);
+  for (let index = 1; index < rules.length; index += 1) {
+    if (rules[index].refundBasisPoints > rules[index - 1].refundBasisPoints) return 'A later window cannot refund more than an earlier one.';
+  }
+  return { name, version, policyType, summary, fullTerms, freeCancellationHours: freeHours ?? 0, rules: rules.length ? rules : null };
+}
+
+async function planPolicyAuthority(planId: string) {
+  if (!safeId.test(planId)) redirect('/dashboard/platform/pricing');
+  const response = await keystoneClient<any>(`query PlanPolicyAuthority($id: ID!) { ratePlan(where: { id: $id }) { id listing { id hostOrganization { id } } } }`, { id: planId });
+  const listing = response.success ? response.data.ratePlan?.listing : null;
+  if (!listing?.id || !listing.hostOrganization?.id) backToPlanPolicies(planId, { error: 'This rate plan is unavailable or has no listing.' });
+  return { listingId: listing.id as string, hostOrganizationId: listing.hostOrganization.id as string };
+}
+
+export async function addCancellationPolicyAction(formData: FormData) {
+  const planId = text(formData, 'planId');
+  const authority = await planPolicyAuthority(planId);
+  const input = policyInput(formData);
+  if (typeof input === 'string') backToPlanPolicies(planId, { error: input });
+  const response = await keystoneClient<any>(`mutation AddCancellationPolicy($data: CancellationPolicyCreateInput!) { createCancellationPolicy(data: $data) { id } }`, { data: { ...input, hostOrganization: { connect: { id: authority.hostOrganizationId } } } });
+  revalidatePath(`${platformDetailPath('ratePlan', planId)}/edit`);
+  if (!response.success || !response.data.createCancellationPolicy?.id) backToPlanPolicies(planId, { error: 'The policy wasn\u2019t added. Check the fields and try again.' });
+  backToPlanPolicies(planId, { notice: 'Policy added. Choose it in the rate plan form to use it on this plan.' });
+}
+
+export async function updateCancellationPolicyAction(formData: FormData) {
+  const planId = text(formData, 'planId'); const policyId = text(formData, 'policyId');
+  const authority = await planPolicyAuthority(planId);
+  if (!safeId.test(policyId) || !(await policyBelongsToListingHost(policyId, authority.listingId))) backToPlanPolicies(planId, { error: 'This policy is unavailable or belongs to another host.' });
+  const input = policyInput(formData);
+  if (typeof input === 'string') backToPlanPolicies(planId, { error: input });
+  const response = await keystoneClient<any>(`mutation UpdateCancellationPolicy($id: ID!, $data: CancellationPolicyUpdateInput!) { updateCancellationPolicy(where: { id: $id }, data: $data) { id } }`, { id: policyId, data: input });
+  revalidatePath(`${platformDetailPath('ratePlan', planId)}/edit`); revalidatePath(platformDetailPath('ratePlan', planId));
+  if (!response.success || !response.data.updateCancellationPolicy?.id) backToPlanPolicies(planId, { error: 'The policy wasn\u2019t saved. Check the fields and try again.' });
+  backToPlanPolicies(planId, { notice: 'Policy saved.' });
 }
