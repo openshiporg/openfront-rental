@@ -310,7 +310,7 @@ export async function ChannelWorkspacePage({ searchParams }: { searchParams?: Pl
                     </GuardedForm>)}
                   </div>
                 </InlineDisclosure> : null}
-                <Link href={SETUP_HREF} className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Link2 aria-hidden="true" className="size-3.5" />Map a listing</Link>
+                <Link href={SETUP_HREF} className="inline-flex items-center gap-1.5 rounded-sm text-xs font-medium underline-offset-4 hover:underline max-md:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Link2 aria-hidden="true" className="size-3.5" />Map a listing</Link>
               </div> : null}
             </li>;
           })}

@@ -286,7 +286,7 @@ function AttentionRow({ item }: { item: AttentionItem }) {
       {item.detail ? <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{item.detail}</p> : null}
       {item.external ? <p className="mt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground/80">Handled externally</p> : null}
     </div>
-    {item.href && !item.external ? <Link href={item.href} className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-foreground underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{item.actionLabel || 'Open'}<ArrowRight className="size-3" /></Link> : null}
+    {item.href && !item.external ? <Link href={item.href} className="inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-foreground underline-offset-4 hover:underline max-md:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{item.actionLabel || 'Open'}<ArrowRight className="size-3" /></Link> : null}
   </li>;
 }
 
