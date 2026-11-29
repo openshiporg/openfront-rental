@@ -13,7 +13,7 @@ import { PolicyDetails } from '../../components/QuoteSummary';
 import { StayImage as Image } from '../../components/StayImage';
 import { StorefrontShell } from '../../components/StorefrontShell';
 import { withQuery } from '../../lib/account-navigation';
-import { getPublicTrip } from '../../lib/data/stays';
+import { getPublicStayAgreement, getPublicTrip } from '../../lib/data/stays';
 import { formatClock, formatGuestParty, formatMoney, formatStayDate, formatType, formatZone } from '../../lib/format';
 import { privateToken, single, tripPath, type SearchParams } from '../../lib/navigation';
 import { publicActionFailureMessage } from '../../lib/public-token-copy';
@@ -91,6 +91,11 @@ export async function TripPage({ params, searchParams }: { params: Promise<{ tok
   const signed = trip.agreement?.status === 'signed';
   const cancelled = trip.status === 'cancelled';
   const stopped = cancelled || trip.status === 'no_show';
+  // A link the host reissued lives only in their message; the newest one still opens the agreement from here.
+  const messageAgreementToken = [...(trip.messages || [])].reverse().map((message: any) => message.from === 'host' ? String(message.body || '').match(/\/agreements\/([a-f0-9]{48})\b/g)?.pop()?.slice(12) : null).find(Boolean) || '';
+  // Offered only while that link still opens the agreement (a later reissue or a void ends it).
+  const messageAgreement = !agreementToken && messageAgreementToken ? (await getPublicStayAgreement(messageAgreementToken)).agreement : null;
+  const signToken = agreementToken || (messageAgreement && !messageAgreement.unavailableReason && messageAgreement.agreementNumber === trip.agreement?.agreementNumber ? messageAgreementToken : '');
   const canCancel = ['pending', 'confirmed'].includes(trip.status);
   const canChange = ['pending', 'confirmed', 'in_stay'].includes(trip.status);
   // Card payment is offered on every confirmed stay once the host's Stripe provider is set up.
@@ -303,9 +308,9 @@ export async function TripPage({ params, searchParams }: { params: Promise<{ tok
             : signed
             ? <div className="stay-signed"><span className="stay-signature-name">{trip.agreement.signatureName}</span>{trip.agreement.signedAt ? <span>Signed {new Date(trip.agreement.signedAt).toLocaleString(locale, { timeZone: 'UTC' })} UTC</span> : null}</div>
             : <p className="stay-muted">{trip.agreement ? `Status: ${formatType(trip.agreement.status)}.` : 'An agreement record isn’t available.'}{stopped && !signed ? ' No signature is needed for a cancelled stay.' : ''}</p>}
-          {agreementToken && trip.agreement && trip.agreement.status !== 'voided' && !(stopped && !signed)
-            ? <Link className={`stay-button stay-button-block stay-agreement-cta ${signed ? 'stay-button-quiet' : ''}`} href={`/agreements/${agreementToken}?trip=${encodeURIComponent(token)}`}>{signed ? 'Read signed agreement' : 'Review & sign'}</Link>
-            : !stopped && trip.agreement && trip.agreement.status !== 'voided' ? <p className="stay-form-note">Missing the agreement link? <Link href="/trips#find-trip">Find my trip</Link> issues fresh trip and agreement links.</p> : null}
+          {signToken && trip.agreement && trip.agreement.status !== 'voided' && !(stopped && !signed)
+            ? <Link className={`stay-button stay-button-block stay-agreement-cta ${signed ? 'stay-button-quiet' : ''}`} href={`/agreements/${signToken}?trip=${encodeURIComponent(token)}`}>{signed ? 'Read signed agreement' : 'Review & sign'}</Link>
+            : !stopped && trip.agreement && trip.agreement.status !== 'voided' ? <p className="stay-form-note">Missing the agreement link? <Link href="/trips#find-trip">Find my trip</Link> opens this trip with its agreement link. If your host sent a newer link, <a href="#messages">ask them for it in your messages</a>.</p> : null}
         </section>
 
         <section id="changes" className="stay-panel stay-trip-section" aria-labelledby="changes-title">
