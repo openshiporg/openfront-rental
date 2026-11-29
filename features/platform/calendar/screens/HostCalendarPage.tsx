@@ -111,7 +111,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
       title="Calendar"
       description="Booked nights, owner holds, preparation, and maintenance for every live listing — plus the turnovers between stays."
       actions={<>
-        <Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/reservations">Reservations</Link></Button>
+        {capabilities.canReadReservations ? <Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/reservations">Reservations</Link></Button> : null}
         <Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/tasks">Tasks</Link></Button>
       </>}
     />

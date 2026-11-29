@@ -17,7 +17,7 @@ function stayRows(stays: any[]) {
   return stays.map((stay: any) => ({
     id: stay.id,
     href: stayPath(stay.id),
-    title: `${stay.guest?.name || 'Guest'} · ${stay.listing?.title || 'Listing unavailable'}`,
+    title: [stay.guest?.name, stay.listing?.title].filter(Boolean).join(' · ') || 'Stay',
     meta: `${stay.confirmationCode}${stay.testMode ? ' · Holds no dates' : stay.fixtureOrigin ? ' · Created by setup' : ''} · ${formatDayRange(stay.checkInDate, stay.checkOutDate)}`,
     trailing: <StatusBadge status={stay.status} />,
   }));
@@ -38,7 +38,7 @@ export function todayHeading(today: string) {
 /** Today’s arrivals and departures, who is in house, and work waiting on someone. */
 export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeof getTodayOverview>> }) {
   if (overview.kind === 'tasks') return <TaskDay overview={overview} />;
-  const { data, error } = overview;
+  const { data, error, links } = overview;
 
   if (!data) {
     return <Callout live tone="danger" title={error || 'Today’s overview couldn’t be loaded.'} action={<Button asChild size="sm" variant="outline"><Link href={TODAY_PATH}><RefreshCcw aria-hidden="true" />Try again</Link></Button>}>
@@ -54,7 +54,7 @@ export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeo
   const attention = [
     ...(data.refunds || []).map((refund: any) => ({
       id: `refund-${refund.id}`,
-      href: refund.payment?.id ? platformDetailPath('payment', refund.payment.id) : refund.reservation?.id ? stayPath(refund.reservation.id) : undefined,
+      href: refund.payment?.id && links.payments ? platformDetailPath('payment', refund.payment.id) : refund.reservation?.id ? stayPath(refund.reservation.id) : undefined,
       title: `Refund ${formatMoney(refund.amountCents, refund.currencyCode)} owed · ${refund.reservation?.guest?.name || refund.reservation?.confirmationCode || refund.refundNumber}`,
       meta: `${refund.refundNumber} · ${sentence(refund.status)}`,
     })),
@@ -66,22 +66,22 @@ export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeo
     })),
     ...(data.tasks || []).map((task: any) => ({
       id: `task-${task.id}`,
-      href: DUE_TASKS,
+      href: links.tasks ? DUE_TASKS : undefined,
       title: `${task.title} · ${task.property?.name || 'Property'}`,
       meta: <>{sentence(task.status)} · due {task.dueAt ? formatTimestamp(task.dueAt, task.property?.timezone) : 'soon'}{task.assignee?.name ? ` · ${task.assignee.name}` : ' · unassigned'}</>,
     })),
     ...awaitingReply.map((conversation: any) => ({
       id: `conversation-${conversation.id}`,
-      href: platformDetailPath('conversation', conversation.id),
+      href: links.inbox ? platformDetailPath('conversation', conversation.id) : undefined,
       title: `${conversation.guest?.name || 'Guest'} is waiting for a reply`,
       meta: conversation.subject || 'Conversation',
     })),
   ];
   const truncated = [
-    data.refundsCount > (data.refunds || []).length ? { label: `${(data.refunds || []).length} of ${plural(data.refundsCount, 'open refund')}`, href: '/dashboard/platform/payments?view=exceptions' } : null,
+    links.payments && data.refundsCount > (data.refunds || []).length ? { label: `${(data.refunds || []).length} of ${plural(data.refundsCount, 'open refund')}`, href: '/dashboard/platform/payments?view=exceptions' } : null,
     data.unpaidCount > (data.unpaid || []).length ? { label: `${(data.unpaid || []).length} of ${plural(data.unpaidCount, 'unpaid stay')}`, href: queuePath('exceptions') } : null,
-    data.tasksCount > (data.tasks || []).length ? { label: `${(data.tasks || []).length} of ${plural(data.tasksCount, 'task')} due`, href: DUE_TASKS } : null,
-    !data.conversationsComplete ? { label: `replies from the latest ${(data.conversations || []).length} of ${plural(data.conversationsCount, 'open thread')}`, href: '/dashboard/platform/inbox' } : null,
+    links.tasks && data.tasksCount > (data.tasks || []).length ? { label: `${(data.tasks || []).length} of ${plural(data.tasksCount, 'task')} due`, href: DUE_TASKS } : null,
+    links.inbox && !data.conversationsComplete ? { label: `replies from the latest ${(data.conversations || []).length} of ${plural(data.conversationsCount, 'open thread')}`, href: '/dashboard/platform/inbox' } : null,
   ].filter(Boolean) as Array<{ label: string; href: string }>;
   const attentionCount = data.refundsCount + data.unpaidCount + data.tasksCount + awaitingReply.length;
 
@@ -91,8 +91,8 @@ export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeo
       { label: 'Departures', value: data.departuresCount, icon: ArrowUpRight, href: queuePath('departing_today') },
       { label: 'In house', value: data.inHouseCount, icon: KeyRound, href: queuePath('in_stay') },
       { label: 'Requests', value: data.requestsCount, tone: data.requestsCount ? 'warning' : 'success', icon: UserRoundCheck, href: queuePath('pending') },
-      { label: 'Refunds owed', value: refundValue, hint: refundHint, tone: data.refundsCount ? 'danger' : 'success', icon: CircleDollarSign, href: '/dashboard/platform/payments?view=exceptions' },
-      { label: 'Awaiting reply', value: data.conversationsComplete ? awaitingReply.length : `${awaitingReply.length}+`, hint: data.conversationsComplete ? undefined : `in the latest ${(data.conversations || []).length} threads`, tone: awaitingReply.length ? 'warning' : 'success', icon: Inbox, href: '/dashboard/platform/inbox' },
+      { label: 'Refunds owed', value: refundValue, hint: refundHint, tone: data.refundsCount ? 'danger' : 'success', icon: CircleDollarSign, href: links.payments ? '/dashboard/platform/payments?view=exceptions' : undefined },
+      { label: 'Awaiting reply', value: data.conversationsComplete ? awaitingReply.length : `${awaitingReply.length}+`, hint: data.conversationsComplete ? undefined : `in the latest ${(data.conversations || []).length} threads`, tone: awaitingReply.length ? 'warning' : 'success', icon: Inbox, href: links.inbox ? '/dashboard/platform/inbox' : undefined },
     ]} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Section title="Arriving today" icon={ArrowDownLeft} count={data.arrivalsCount} footer={previewFooter(data.arrivals.length, data.arrivalsCount, queuePath('arriving_today'), 'arrival')} flush><LinkRows items={stayRows(data.arrivals)} empty="No arrivals today." /></Section>

@@ -25,6 +25,8 @@ export async function getTodayOverview() {
   // Roles that work the homes but not the bookings (housekeeping) get today's task list.
   if (capabilities.known && !capabilities.canReadReservations) return getTaskDay(now);
   const zoned = capabilities.canReadProperties && capabilities.canReadListings;
+  // Pages this role can open: Today links only to those.
+  const links = { payments: capabilities.canReadPayments, inbox: capabilities.canReadMessages, tasks: capabilities.canReadProperties };
   const response = await keystoneClient<any>(`
     query TodayOverview($arrivalDay: ReservationWhereInput!, $departureDay: ReservationWhereInput!, $dueBy: DateTime!, $openTasks: [String!]!) {
       firstZone: properties(where: ${LIVE_PROPERTY}, orderBy: [{ timezone: asc }], take: 1) { timezone }
@@ -59,13 +61,14 @@ export async function getTodayOverview() {
     dueBy: new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString(),
     openTasks: OPEN_TASK_STATUSES,
   });
-  if (!response.success) return { kind: 'full' as const, today: null, timeZone: null, data: null, error: 'Today’s overview couldn’t be loaded.' };
+  if (!response.success) return { kind: 'full' as const, links, today: null, timeZone: null, data: null, error: 'Today’s overview couldn’t be loaded.' };
   const data = response.data;
   // One shared zone (first and last by name agree) gives the page a single date to show.
   const first = data.firstZone?.[0]?.timezone;
   const timeZone = first && first === data.lastZone?.[0]?.timezone ? String(first) : null;
   return {
     kind: 'full' as const,
+    links,
     today: timeZone ? zonedTodayIso(timeZone, now) : null,
     timeZone,
     data: {

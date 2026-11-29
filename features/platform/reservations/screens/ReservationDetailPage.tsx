@@ -203,7 +203,7 @@ export async function ReservationDetailPage({
       </>}
       meta={<>
         <MetaItem icon={ReceiptText}>{reservation.confirmationCode}</MetaItem>
-        <MetaItem icon={BedDouble}>{reservation.listing?.title || 'Listing unavailable'}{reservation.accommodationUnit?.name ? ` · ${reservation.accommodationUnit.name}` : ''}</MetaItem>
+        <MetaItem icon={BedDouble}>{reservation.listing?.title || (reservation.accommodationUnit?.name ? '' : 'Stay')}{reservation.accommodationUnit?.name ? ` · ${reservation.accommodationUnit.name}` : ''}</MetaItem>
         <MetaItem icon={CalendarDays}>{formatStayRange(reservation.checkInDate, reservation.checkOutDate)} · {plural(nights, 'night')}</MetaItem>
       </>}
       actions={canManage ? <>

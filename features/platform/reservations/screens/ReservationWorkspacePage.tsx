@@ -66,10 +66,10 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       // A cancelled or no-show stay is not collecting its total any more.
       const closed = reservation.status === 'cancelled' || reservation.status === 'no_show';
       return <div className="min-w-0 max-w-[16rem]">
-        <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || 'Guest pending'}</RowLink>
+        <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || (capabilities.canReadGuests ? 'Guest pending' : reservation.confirmationCode)}</RowLink>
         <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.testMode ? <span className={cn('font-medium', toneText.warning)}> · Holds no dates</span> : null}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
         {/* Values from columns hidden on small screens, each shown once per breakpoint. */}
-        <SubLine mobileOnly="md">{reservation.listing?.title || 'Listing unavailable'} · {plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
+        <SubLine mobileOnly="md">{reservation.listing?.title ? `${reservation.listing.title} · ` : ''}{plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
         <SubLine mobileOnly="sm">
           {hint ? <span className={cn('font-medium', hint.tone === 'neutral' ? undefined : toneText[hint.tone])}>{hint.label} · </span> : null}
           {closed ? <span>{reservation.amountPaidCents ? `${formatMoney(reservation.amountPaidCents, reservation.currencyCode)} paid` : 'Nothing paid'}</span> : <span className={due ? toneText.warning : undefined}>{due ? `${formatMoney(due, reservation.currencyCode)} due` : 'Paid'}</span>}
@@ -77,7 +77,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       </div>;
     } },
     { id: 'stay', header: 'Stay', hideBelow: 'md', cell: (reservation) => <div className="min-w-0 max-w-[18rem]">
-      <span className="block truncate">{reservation.listing?.title || 'Listing unavailable'}</span>
+      {reservation.listing?.title ? <span className="block truncate">{reservation.listing.title}</span> : null}
       <SubLine>{formatDayRange(reservation.checkInDate, reservation.checkOutDate)} · {plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
     </div> },
     { id: 'status', header: 'Status', cell: (reservation) => {
@@ -123,7 +123,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       title="Reservations"
       description="Every stay in check-in order, with payment, agreement, and verification at a glance."
       actions={<>
-        <Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/calendar"><CalendarDays aria-hidden="true" />Calendar</Link></Button>
+        {capabilities.canReadCalendar ? <Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/calendar"><CalendarDays aria-hidden="true" />Calendar</Link></Button> : null}
         {canManage ? <Button asChild size="sm"><Link href="/dashboard/platform/reservations/new"><Plus aria-hidden="true" />New reservation</Link></Button> : null}
       </>}
     />

@@ -243,7 +243,7 @@ export async function GuestTimelineWorkspace({ searchParams }: ListProps = {}) {
   const needsVerification = (guest: any) => guest.verificationStatus !== 'verified' && (guest.upcomingStaysCount || 0) > 0;
   const latestStay = (guest: any) => {
     const latest = guest.latestStay?.[0];
-    return latest ? `${latest.listing?.title || 'Listing unavailable'} · ${formatDayRange(latest.checkInDate, latest.checkOutDate)} · ${sentence(latest.status)}` : 'No stays yet';
+    return latest ? `${latest.listing?.title ? `${latest.listing.title} · ` : ''}${formatDayRange(latest.checkInDate, latest.checkOutDate)} · ${sentence(latest.status)}` : 'No stays yet';
   };
 
   const columns: Array<Column<any>> = [
@@ -260,7 +260,7 @@ export async function GuestTimelineWorkspace({ searchParams }: ListProps = {}) {
     { id: 'latest', header: 'Latest stay', hideBelow: 'md', cell: (guest) => {
       const latest = guest.latestStay?.[0];
       if (!latest) return <Muted>No stays yet</Muted>;
-      return <div className="min-w-0 max-w-xs"><span className="block truncate font-medium">{latest.listing?.title || 'Listing unavailable'}</span><SubLine>{latest.confirmationCode} · {formatDayRange(latest.checkInDate, latest.checkOutDate)} · {sentence(latest.status)}</SubLine></div>;
+      return <div className="min-w-0 max-w-xs"><span className="block truncate font-medium">{latest.listing?.title || 'Stay'}</span><SubLine>{latest.confirmationCode} · {formatDayRange(latest.checkInDate, latest.checkOutDate)} · {sentence(latest.status)}</SubLine></div>;
     } },
     { id: 'stays', header: 'Stays', align: 'right', hideBelow: 'lg', cell: (guest) => guest.staysCount || 0 },
     { id: 'threads', header: 'Open threads', align: 'right', hideBelow: 'lg', cell: (guest) => <span className={guest.openThreadsCount ? undefined : 'text-muted-foreground'}>{guest.openThreadsCount || 0}</span> },
@@ -330,7 +330,7 @@ export async function AgreementLifecycleWorkspace({ searchParams }: ListProps = 
       <SubLine mobileOnly="lg">{agreement.reservation ? `${agreement.reservation.confirmationCode} · ${formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}` : 'Not linked to a stay'}</SubLine>
     </div> },
     { id: 'guest', header: 'Signer', hideBelow: 'md', cell: (agreement) => <div className="min-w-0"><span className="block truncate">{agreement.guest?.name || '—'}</span><SubLine>{agreement.signerEmail}</SubLine></div> },
-    { id: 'stay', header: 'Stay', hideBelow: 'lg', cell: (agreement) => agreement.reservation ? <div className="min-w-0 max-w-xs"><span className="block truncate">{agreement.reservation.listing?.title || 'Listing unavailable'}</span><SubLine>{agreement.reservation.confirmationCode} · {formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}</SubLine></div> : <Muted>Not linked</Muted> },
+    { id: 'stay', header: 'Stay', hideBelow: 'lg', cell: (agreement) => agreement.reservation ? <div className="min-w-0 max-w-xs"><span className="block truncate">{agreement.reservation.listing?.title || 'Stay'}</span><SubLine>{agreement.reservation.confirmationCode} · {formatDayRange(agreement.reservation.checkInDate, agreement.reservation.checkOutDate)}</SubLine></div> : <Muted>Not linked</Muted> },
     { id: 'status', header: 'Status', cell: (agreement) => <div><StatusBadge status={agreement.status} />{closedStay(agreement) ? <SubLine className={toneText.warning}>Stay {sentence(agreement.reservation.status).toLowerCase()} — review</SubLine> : null}</div> },
     { id: 'link', header: 'Signing link', hideBelow: 'lg', cell: (agreement) => { const link = signingLink(agreement, now); return <span className={cn('whitespace-nowrap text-sm', link.tone === 'danger' ? toneText.danger : 'text-muted-foreground')}>{agreement.status === 'signed' ? 'Used' : link.label}</span>; } },
     { id: 'signed', header: 'Signed', hideBelow: 'xl', cell: (agreement) => <Muted className="whitespace-nowrap">{agreement.signedAt ? formatTimestamp(agreement.signedAt) : '—'}</Muted> },
@@ -562,7 +562,7 @@ export async function PaymentLifecycleWorkspace({ searchParams }: ListProps = {}
   const columns: Array<Column<any>> = [
     { id: 'payment', header: 'Payment', cell: (payment) => <div className="min-w-0 max-w-xs">
       <RowLink href={platformDetailPath('payment', payment.id)}>{payment.reservation?.confirmationCode || 'Unlinked payment'}</RowLink>
-      <SubLine>{payment.reservation?.guest?.name || 'Guest unavailable'}{payment.reservation?.listing?.title ? ` · ${payment.reservation.listing.title}` : ''}</SubLine>
+      {payment.reservation?.guest?.name || payment.reservation?.listing?.title ? <SubLine>{[payment.reservation?.guest?.name, payment.reservation?.listing?.title].filter(Boolean).join(' · ')}</SubLine> : null}
       {tenderLabel(payment.tenderKind, payment.reservation) && payment.tenderKind !== 'manual'
         ? <SubLine className={isRealTender(payment.tenderKind) ? undefined : toneText.warning}>{tenderLabel(payment.tenderKind, payment.reservation)}</SubLine> : null}
       {payment.errorMessage ? <SubLine className={toneText.danger}>{payment.errorMessage}</SubLine> : null}

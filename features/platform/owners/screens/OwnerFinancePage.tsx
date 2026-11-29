@@ -59,7 +59,7 @@ export async function OwnerFinancePage({ searchParams }: { searchParams?: Platfo
 
 
   const payoutColumns: Array<Column<any>> = [
-    { id: 'payout', header: 'Payout', cell: (payout) => <div className="min-w-0 max-w-xs"><RowLink href={platformDetailPath('payout', payout.id)}>{payout.payoutNumber}</RowLink><SubLine>{payout.propertyOwner?.displayName || 'Owner unavailable'}</SubLine>
+    { id: 'payout', header: 'Payout', cell: (payout) => <div className="min-w-0 max-w-xs"><RowLink href={platformDetailPath('payout', payout.id)}>{payout.payoutNumber}</RowLink><SubLine>{payout.propertyOwner?.displayName || 'No owner on this payout'}</SubLine>
       {/* Phones hide Source, Gross, Fees and dates: keep them here. */}
       <SubLine mobileOnly="lg">{payout.reservation?.listing?.title || 'Portfolio payout'}{payout.ownerStatement?.statementNumber ? ` · ${payout.ownerStatement.statementNumber}` : ''}</SubLine>
       <SubLine className="xl:hidden">Gross {formatMoney(payout.grossAmountCents, payout.currencyCode)} · fees −{formatMoney(payout.platformFeeCents + payout.managerFeeCents, payout.currencyCode)}{payout.paidAt ? <> · paid {formatTimestamp(payout.paidAt)}</> : <> · scheduled {formatTimestamp(payout.scheduledAt)}</>}</SubLine>

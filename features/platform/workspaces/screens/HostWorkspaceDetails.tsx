@@ -1009,7 +1009,7 @@ export async function PaymentDetailPage({ params, searchParams }: DetailProps) {
       badges={<StatusBadge status={payment.status} />}
       meta={<>
         <MetaItem icon={CalendarDays}>{payment.reservation?.confirmationCode || 'Not linked to a stay'}</MetaItem>
-        <MetaItem icon={UserRound}>{guest?.name || 'Guest unavailable'}</MetaItem>
+        {guest?.name ? <MetaItem icon={UserRound}>{guest.name}</MetaItem> : null}
         <MetaItem icon={Banknote}>{sentence(payment.paymentMethod)} · {payment.paymentProvider?.name || payment.provider || 'Manual'}</MetaItem>
       </>}
       actions={<RecordLink href={rawRecordPath('payments', id)}>View record</RecordLink>}
@@ -1128,7 +1128,7 @@ export async function PayoutDetailPage({ params }: DetailProps) {
       title={payout.payoutNumber}
       badges={<StatusBadge status={payout.status} />}
       meta={<>
-        <MetaItem icon={Landmark}>{owner?.displayName || 'Owner unavailable'}</MetaItem>
+        <MetaItem icon={Landmark}>{owner?.displayName || 'No owner on this payout'}</MetaItem>
         <MetaItem icon={ReceiptText}>{statement?.statementNumber || 'No statement'}</MetaItem>
         <MetaItem icon={CalendarDays}>Scheduled {formatTimestamp(payout.scheduledAt)}</MetaItem>
       </>}
