@@ -94,7 +94,7 @@ export function PasswordChangeForm() {
     <label className="stay-input">Current password<input required name="currentPassword" type="password" maxLength={200} autoComplete="current-password" /></label>
     <div className="stay-form-grid">
       <label className="stay-input">New password<input required name="newPassword" type="password" minLength={10} maxLength={200} autoComplete="new-password" /><span className="stay-input-hint">At least 10 characters.</span></label>
-      <label className="stay-input">Confirm new password<input required name="confirmPassword" type="password" minLength={10} maxLength={200} autoComplete="new-password" /></label>
+      <label className="stay-input" style={{ gridColumn: '1 / -1' }}>Confirm new password<input required name="confirmPassword" type="password" minLength={10} maxLength={200} autoComplete="new-password" /></label>
     </div>
     <SubmitButton pendingLabel="Saving…">Change password</SubmitButton>
   </form>;

@@ -629,6 +629,45 @@ export async function GuestDetailPage({ params }: DetailProps) {
 
 /* ───────────────────────── Agreement ───────────────────────── */
 
+/** Terms frozen on the agreement, as readable rows: ids, links and empty values are left out. */
+function termLabel(key: string) {
+  const s = key.replace(/Cents$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase().trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function termRows(value: Record<string, unknown>, currency: string): Array<[string, ReactNode]> {
+  const rows: Array<[string, ReactNode]> = [];
+  for (const [key, item] of Object.entries(value)) {
+    if (/(^id$|Id$|^__typename$)/.test(key)) continue;
+    const shown = termValue(key, item, currency);
+    if (shown != null) rows.push([key, shown]);
+  }
+  return rows;
+}
+function termValue(key: string, value: unknown, currency: string): ReactNode | null {
+  if (value == null || value === '') return null;
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return /Cents$/.test(key) ? formatMoney(value, currency) : String(value);
+  if (typeof value === 'string') return /^https?:/i.test(value) ? null : value;
+  if (Array.isArray(value)) {
+    const items = value.map((item) => termValue(key, item, currency)).filter((item) => item != null);
+    return items.length ? <ul className="list-disc space-y-1 pl-4">{items.map((item, index) => <li key={index}>{item}</li>)}</ul> : null;
+  }
+  if (typeof value === 'object') {
+    const rows = termRows(value as Record<string, unknown>, currency);
+    return rows.length ? <TermsRows rows={rows} /> : null;
+  }
+  return null;
+}
+function TermsRows({ rows }: { rows: Array<[string, ReactNode]> }) {
+  return <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">{rows.map(([key, item]) => <div key={key} className="contents"><dt className="font-medium text-muted-foreground">{termLabel(key)}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{item}</dd></div>)}</dl>;
+}
+function TermsView({ snapshot, currency }: { snapshot: unknown; currency: string }) {
+  if (typeof snapshot === 'string') return <p className="mt-3 text-sm leading-6 whitespace-pre-wrap">{snapshot}</p>;
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
+  const rows = termRows(snapshot as Record<string, unknown>, currency);
+  return rows.length ? <div className="mt-3 rounded-lg border bg-muted/30 p-3"><TermsRows rows={rows} /></div> : null;
+}
+
 function snapshotText(snapshot: unknown) {
   if (snapshot == null) return null;
   if (typeof snapshot === 'string') return snapshot;
@@ -713,7 +752,7 @@ export async function AgreementDetailPage({ params, searchParams }: DetailProps)
           {terms ? <Section title="Terms snapshot" icon={ReceiptText} description="The exact terms frozen when this agreement was issued.">
             <details className="group">
               <summary className="cursor-pointer list-none text-sm font-medium underline-offset-4 hover:underline max-md:flex max-md:min-h-11 max-md:items-center [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show terms</span><span className="hidden group-open:inline">Hide terms</span></summary>
-              <pre className="mt-3 max-h-[28rem] overflow-auto rounded-lg border bg-muted/30 p-3 font-mono text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">{terms}</pre>
+              <TermsView snapshot={agreement.termsSnapshot} currency={(agreement.termsSnapshot as any)?.currencyCode || (agreement.termsSnapshot as any)?.listing?.currencyCode || agreement.reservation?.currencyCode || 'USD'} />
             </details>
           </Section> : null}
           {reservation ? <Section title="Stay" icon={CalendarDays} flush>

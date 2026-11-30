@@ -123,8 +123,8 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
       {data && !data.blocksError && !data.blocksComplete ? <Callout live tone="warning" title="Not every stay and hold is shown">This page of listings has more calendar entries this month than can be shown at once, so open dates aren’t confirmed free. Use the next page of listings or a different month.</Callout> : null}
       {!capabilities.known ? <Callout tone="warning" title="Calendar controls are unavailable">Your permissions couldn’t be checked. Refresh to try again.</Callout> : null}
       <StatTiles items={[
-        { label: 'Live listings', value: data ? data.listingsCount : '—', hint: data ? (pageCount > 1 ? `${data.pageSize} rows per page` : 'rows on the calendar') : 'Unavailable', icon: Home },
-        { label: 'Occupancy', value: occupancyKnown ? `${occupancy}%` : '—', hint: occupancyKnown ? `${occupiedUnitNights.size} of ${capacity} unit-nights · ${plural(scopeUnits.size, 'unit')}${pageCount > 1 ? ' on this page' : ''}` : data?.blocksError || !data ? 'Unavailable' : 'Too many calendar entries to total', icon: Percent },
+        ...(capabilities.canReadListings === false ? [] : [{ label: 'Live listings', value: data ? data.listingsCount : '—', hint: data ? (pageCount > 1 ? `${data.pageSize} rows per page` : 'rows on the calendar') : 'Unavailable', icon: Home }]),
+        ...(capabilities.canReadListings === false ? [] : [{ label: 'Occupancy', value: occupancyKnown ? `${occupancy}%` : '—', hint: occupancyKnown ? `${occupiedUnitNights.size} of ${capacity} unit-nights · ${plural(scopeUnits.size, 'unit')}${pageCount > 1 ? ' on this page' : ''}` : data?.blocksError || !data ? 'Unavailable' : 'Too many calendar entries to total', icon: Percent }]),
         { label: 'Turnovers', value: data ? data.openTurnoverCount : '—', hint: data ? `${data.turnoverCount} due this month` : 'Unavailable', tone: data?.overdueTurnoverCount ? 'danger' : data?.openTurnoverCount ? 'warning' : undefined, icon: ClipboardCheck },
         { label: 'Holds & maintenance', value: data ? data.holdsCount : '—', hint: data ? plural(data.openRepairCount, 'open repair') : 'Unavailable', tone: data?.openRepairCount ? 'danger' : undefined, icon: Wrench },
       ]} />
@@ -254,7 +254,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
               items={data.holds.map((block: any) => ({
                 id: block.id,
                 leading: <span className={cn('block h-2.5 w-4 rounded-sm', (blockStyle[block.reason] || fallbackStyle).key)} />,
-                title: <span id={`hold-${block.id}`} className="scroll-mt-24">{block.listing?.title || 'Listing'} · {formatDayRange(block.startDate, block.endDate)}</span>,
+                title: <span id={`hold-${block.id}`} className="scroll-mt-24">{block.listing?.title ? block.listing.title + ' · ' : 'Held · '}{formatDayRange(block.startDate, block.endDate)}</span>,
                 meta: <span className="inline-flex flex-wrap items-center gap-1.5"><Pill>{(blockStyle[block.reason] || fallbackStyle).label}</Pill>{block.notes || sentence(block.source)}</span>,
                 trailing: canManage ? <form action={releaseHostCalendarBlock}>
                   <input type="hidden" name="blockId" value={block.id} />
