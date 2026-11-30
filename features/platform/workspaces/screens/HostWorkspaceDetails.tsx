@@ -637,7 +637,7 @@ function termLabel(key: string) {
 function termRows(value: Record<string, unknown>, currency: string): Array<[string, ReactNode]> {
   const rows: Array<[string, ReactNode]> = [];
   for (const [key, item] of Object.entries(value)) {
-    if (/(^id$|Id$|^__typename$)/.test(key)) continue;
+    if (/(^id$|Id$|^__typename$|^slug$|^order$|^sortOrder$|^position$|^media$|^images?$|^photos?$|^gallery$|^altText$|Url$|^url$|^key$|^status$)/i.test(key)) continue;
     const shown = termValue(key, item, currency);
     if (shown != null) rows.push([key, shown]);
   }
