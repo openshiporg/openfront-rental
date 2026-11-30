@@ -1,3 +1,4 @@
+import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 import { ViewerTime } from '@/features/dashboard/components/ViewerTime';
 import { ArrowRight, BarChart3, Building2, CalendarCheck2, CircleDollarSign, Gauge, ListChecks, PieChart, RadioTower, TrendingUp, WalletCards } from 'lucide-react';
 import Form from 'next/form';
@@ -104,7 +105,10 @@ export async function HostReportsPage({ searchParams }: { searchParams?: Promise
   const picker = rangeError ? defaults : { startDate, endDate };
   const requestedHost = read('host');
   const hostSearch = read('hostQ').trim().slice(0, 120);
-  const access = await getReportHosts(hostSearch);
+  const [access, caps] = await Promise.all([getReportHosts(hostSearch), getPlatformCapabilities()]);
+  // Links only to pages this role can open.
+  const PAGE_READ: Record<string, keyof typeof caps> = { reservations: 'canReadReservations', tasks: 'canReadProperties', channels: 'canReadChannels', pricing: 'canReadPricing', payments: 'canReadPayments', payouts: 'canReadPayouts' };
+  const canOpen = (href: string) => { const key = PAGE_READ[href.split('/platform/')[1]?.split(/[/?#]/)[0] || '']; return !key || Boolean(caps[key]); };
   const listed = access.hosts.find((item) => item.id === requestedHost);
   const host = listed || (requestedHost && access.hasMore ? { id: requestedHost, name: '' } : null) || (!requestedHost && access.hosts.length === 1 ? access.hosts[0] : null);
   const hostError = requestedHost && !host && !access.error ? 'That host isn’t available for reports. Choose another.' : null;
@@ -118,7 +122,7 @@ export async function HostReportsPage({ searchParams }: { searchParams?: Promise
     ...(outstanding ? [{ id: 'collections', title: 'Collect outstanding balances', detail: `${outstanding} is still open on stays in range.`, href: '/dashboard/platform/reservations?view=exceptions', actionLabel: 'Reservations', tone: 'warning' as const }] : []),
     ...(report.overdueTaskCount > 0 ? [{ id: 'tasks', title: 'Recover overdue field work', detail: `${report.overdueTaskCount} of ${plural(report.openTaskCount, 'open task')} are past due.`, href: '/dashboard/platform/tasks?view=overdue', actionLabel: 'Tasks', tone: 'danger' as const }] : []),
     ...(report.channelSyncFailureCount > 0 ? [{ id: 'channels', title: 'Reconcile channel failures', detail: `${plural(report.channelSyncFailureCount, 'sync failure')} recorded in range.`, href: '/dashboard/platform/channels', actionLabel: 'Channels', tone: 'danger' as const }] : []),
-  ] : [];
+  ].filter((decision) => canOpen(decision.href)) : [];
   const lodging = byCurrency(money, 'lodgingRevenueCents');
   const collected = byCurrency(money, 'netCollectedCents');
   const sources = report ? (Object.entries(report.reservationsBySource || {}) as Array<[string, number]>).sort((a, b) => Number(b[1]) - Number(a[1])) : [];
@@ -215,7 +219,7 @@ export async function HostReportsPage({ searchParams }: { searchParams?: Promise
             { href: '/dashboard/platform/payments', icon: BarChart3, title: 'Payments', metric: outstanding ? `${outstanding} open` : 'Nothing open' },
             { href: '/dashboard/platform/payouts', icon: WalletCards, title: 'Owner payouts', metric: joinByCurrency(money, 'payoutCents') ? `${joinByCurrency(money, 'payoutCents')} paid out` : 'No payouts in range' },
             { href: '/dashboard/platform/channels', icon: RadioTower, title: 'Channels', metric: <>{plural(report.channelSyncFailureCount, 'failure')} · last success {report.lastSuccessfulSyncAt ? <ViewerTime value={report.lastSuccessfulSyncAt} style="date" /> : 'not in range'}</> },
-          ].map((card) => <Link key={card.href} href={card.href} className="group flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          ].filter((card) => canOpen(card.href)).map((card) => <Link key={card.href} href={card.href} className="group flex min-w-0 flex-col rounded-xl border bg-card p-4 shadow-xs transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="flex items-center justify-between gap-2 text-sm font-semibold"><span className="inline-flex items-center gap-2"><card.icon aria-hidden="true" className="size-4 text-muted-foreground" />{card.title}</span><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></span>
             <span className="mt-2 text-sm font-medium tabular-nums">{card.metric}</span>
           </Link>)}

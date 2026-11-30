@@ -207,7 +207,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
               </div>;
             })}
           </div>
-        </div> : <EmptyState icon={CalendarDays} title="No live listings" description="Listings appear here once they’re published. Nights can still be held on draft or paused listings below." action={<Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/listings">Go to listings</Link></Button>} />}
+        </div> : !capabilities.canReadListings ? <EmptyState icon={CalendarDays} title="Listings are not visible to your role" description="Booked nights appear here for roles that can see listings. Ask whoever runs the store to add listing access to your role." /> : <EmptyState icon={CalendarDays} title="No live listings" description="Listings appear here once they’re published. Nights can still be held on draft or paused listings below." action={<Button asChild size="sm" variant="outline"><Link href="/dashboard/platform/listings">Go to listings</Link></Button>} />}
         <footer className="flex flex-col gap-2 border-t bg-muted/30 px-4 py-2.5 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span>Stays run from the afternoon of check-in to the morning of checkout; the checkout night is open. Each row is dated by its property’s time zone. Select a stay or hold to open it.</span>
           {data && pageCount > 1 ? <Pager page={page} pageCount={pageCount} hrefFor={(target) => calendarPath({ month: activeMonth, page: String(target) })} /> : null}

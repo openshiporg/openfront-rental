@@ -17,7 +17,7 @@ export async function NewReservationPage({ searchParams }: { searchParams: Platf
     keystoneClient<any>(`query BookableListings { listings(where: { status: { equals: "published" } }, orderBy: [{ title: asc }], take: 200) { id title property { name } } }`),
   ]);
   const listings = response.success ? response.data.listings || [] : [];
-  return <PlatformPage section="Reservations" sectionHref="/dashboard/platform/reservations" current="New reservation">
+  return <PlatformPage section="Reservations" sectionHref="/platform/reservations" current="New reservation">
     <PageHeader
       title="New reservation"
       back={{ href: '/dashboard/platform/reservations', label: 'Reservations' }}
