@@ -25,7 +25,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (page.results.length < PAGE || offset + PAGE >= page.totalCount) break;
   }
   return [
-    ...['/', '/search', '/collections', '/help', '/policies'].map((path) => ({ url: `${origin}${path}` })),
+    ...['/', '/search', '/collections', '/help', '/policies', '/policies/terms', '/policies/privacy'].map((path) => ({ url: `${origin}${path}` })),
     ...collections.map((collection) => ({ url: `${origin}/collections/${encodeURIComponent(collection.slug)}` })),
     ...slugs.map((slug) => ({ url: `${origin}/stays/${encodeURIComponent(slug)}` })),
   ];
