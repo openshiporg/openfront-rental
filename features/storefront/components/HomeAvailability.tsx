@@ -8,12 +8,12 @@ import type { DateRange } from 'react-day-picker';
 import { Stepper } from './GuestPicker';
 import { StayImage } from './StayImage';
 import { useStorefrontLocale } from './StorefrontLocale';
-import { checkStayDatesAction, loadStayAvailabilityAction, type StayDateCheck } from '../lib/data/stay-availability';
+import { checkHomeStaysAction, type HomeStayEvidence } from '../lib/data/stay-availability';
 import type { PublicStay, StayAvailability } from '../lib/data/stays';
 import { addDaysIso, globalEarliestCheckInIso, nightsBetween, rangeLabel, shortDate } from '../lib/dates';
 import { formatMoney } from '../lib/format';
 
-type Evidence = { calendar: StayAvailability | null; price: StayDateCheck; next: string | null };
+type Evidence = HomeStayEvidence;
 const localDay = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const asLocal = (day: string) => new Date(`${day}T12:00:00`);
 function free(calendar: StayAvailability | null, day: string) {
@@ -22,13 +22,13 @@ function free(calendar: StayAvailability | null, day: string) {
 }
 
 /** Presentation only: existing public calendar and canonical search pricing remain authoritative. */
-export function HomeAvailability({ stays, initialDay }: { stays: PublicStay[]; initialDay: string }) {
+export function HomeAvailability({ stays, initialDay, initialEvidence, pending = false }: { stays: PublicStay[]; initialDay: string; /** Checked on the server for the opening dates, so the rows arrive filled. */ initialEvidence?: Record<string, Evidence>; /** Shown while the server check is still streaming in. */ pending?: boolean }) {
   const locale = useStorefrontLocale();
   const [range, setRange] = useState<DateRange | undefined>({ from: asLocal(initialDay), to: asLocal(addDaysIso(initialDay, 3)) });
   const [guests, setGuests] = useState(2);
   const [phone, setPhone] = useState(false);
-  const [evidence, setEvidence] = useState<Record<string, Evidence>>({});
-  const [busy, setBusy] = useState(true);
+  const [evidence, setEvidence] = useState<Record<string, Evidence>>(initialEvidence || {});
+  const [busy, setBusy] = useState(!initialEvidence);
   const from = range?.from ? localDay(range.from) : '';
   const to = range?.to ? localDay(range.to) : '';
   const complete = Boolean(from && to && to > from);
@@ -37,36 +37,20 @@ export function HomeAvailability({ stays, initialDay }: { stays: PublicStay[]; i
     const update = () => setPhone(media.matches); update();
     media.addEventListener('change', update); return () => media.removeEventListener('change', update);
   }, []);
+  const openingKey = `${initialDay}|${addDaysIso(initialDay, 3)}|2`;
   useEffect(() => {
+    if (pending) return;
+    if (initialEvidence && `${from}|${to}|${guests}` === openingKey) { setEvidence(initialEvidence); setBusy(false); return; }
     let cancelled = false; setEvidence({});
     if (!complete) { setBusy(false); return; }
     setBusy(true);
     const timer = setTimeout(async () => {
-      const entries = await Promise.all(stays.map(async stay => {
-        try {
-          const input = { listingId: stay.id, title: stay.title, checkIn: from, checkOut: to, adults: guests, children: 0 };
-          const [calendar, price] = await Promise.all([loadStayAvailabilityAction({ slug: stay.slug, from }), checkStayDatesAction(input)]);
-          let next: string | null = null;
-          // Only announce a next free date after the canonical party/rate/rule check accepts it.
-          if (price.status === 'unavailable' && calendar) {
-            const duration = nightsBetween(from, to);
-            let attempts = 0;
-            for (let day = addDaysIso(from, 1); day < calendar.to && day <= addDaysIso(from, 60); day = addDaysIso(day, 1)) {
-              const end = addDaysIso(day, duration);
-              if (end > calendar.to) break;
-              if (!Array.from({ length: duration }, (_, i) => free(calendar, addDaysIso(day, i))).every(Boolean)) continue;
-              if (++attempts > 3) break;
-              const candidate = await checkStayDatesAction({ ...input, checkIn: day, checkOut: end });
-              if (candidate.status === 'available') { next = day; break; }
-            }
-          }
-          return [stay.id, { calendar, price, next }] as const;
-        } catch { return [stay.id, { calendar: null, price: { status: 'error' } as StayDateCheck, next: null }] as const; }
-      }));
-      if (!cancelled) { setEvidence(Object.fromEntries(entries)); setBusy(false); }
+      const failed = Object.fromEntries(stays.map(stay => [stay.id, { calendar: null, price: { status: 'error' }, next: null } as Evidence]));
+      const checked = await checkHomeStaysAction({ stays: stays.map(stay => ({ id: stay.id, slug: stay.slug, title: stay.title })), checkIn: from, checkOut: to, adults: guests }).catch(() => null);
+      if (!cancelled) { setEvidence(checked || failed); setBusy(false); }
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [from, to, guests, complete, stays]);
+  }, [from, to, guests, complete, stays, pending, initialEvidence, openingKey]);
   const days = Array.from({ length: 14 }, (_, index) => addDaysIso(from || initialDay, index));
   return <section className="stay-shell stay-home-availability" aria-labelledby="home-date-title">
     <div className="stay-home-date-head">

@@ -3,6 +3,7 @@
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
 import { validateStayDateRange } from './stay-input';
 import { getPublicStayAvailability, type StayAvailability } from './stays';
+import { addDaysIso, nightsBetween } from '../dates';
 
 /** The next page of a home's availability for the calendar (bounded on the server). */
 export async function loadStayAvailabilityAction(input: { slug: string; from: string }): Promise<StayAvailability | null> {
@@ -84,4 +85,50 @@ export async function checkStayDatesAction(input: {
     return { status: 'not_bookable', reason, quote: priced };
   }
   return { status: 'available', quote: priced };
+}
+
+export type HomeStayEvidence = { calendar: StayAvailability | null; price: StayDateCheck; next: string | null };
+
+function nightIsFree(calendar: StayAvailability, day: string) {
+  if (day < calendar.from || day >= calendar.to) return false;
+  return !calendar.unavailable.some(block => day >= block.start && day < block.end);
+}
+
+/**
+ * Calendar and priced date check for every home on the home page in one request, so the
+ * rows fill together instead of waiting on two requests per home. Read-only; each home uses
+ * the same calendar and date check as its own page.
+ */
+export async function checkHomeStaysAction(input: {
+  stays: { id: string; slug: string; title: string }[];
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+}): Promise<Record<string, HomeStayEvidence>> {
+  const stays = Array.isArray(input?.stays) ? input.stays.slice(0, 24) : [];
+  const entries = await Promise.all(stays.map(async stay => {
+    const id = typeof stay?.id === 'string' ? stay.id.slice(0, 100) : '';
+    try {
+      const check = { listingId: id, title: stay.title, checkIn: input.checkIn, checkOut: input.checkOut, adults: input.adults, children: 0 };
+      const [calendar, price] = await Promise.all([loadStayAvailabilityAction({ slug: stay.slug, from: input.checkIn }), checkStayDatesAction(check)]);
+      let next: string | null = null;
+      // Only announce a next free date after the canonical party/rate/rule check accepts it.
+      if (price.status === 'unavailable' && calendar) {
+        const duration = nightsBetween(input.checkIn, input.checkOut);
+        let attempts = 0;
+        for (let day = addDaysIso(input.checkIn, 1); day < calendar.to && day <= addDaysIso(input.checkIn, 60); day = addDaysIso(day, 1)) {
+          const end = addDaysIso(day, duration);
+          if (end > calendar.to) break;
+          if (!Array.from({ length: duration }, (_, i) => nightIsFree(calendar, addDaysIso(day, i))).every(Boolean)) continue;
+          if (++attempts > 3) break;
+          const candidate = await checkStayDatesAction({ ...check, checkIn: day, checkOut: end });
+          if (candidate.status === 'available') { next = day; break; }
+        }
+      }
+      return [id, { calendar, price, next }] as const;
+    } catch {
+      return [id, { calendar: null, price: { status: 'error' } as StayDateCheck, next: null }] as const;
+    }
+  }));
+  return Object.fromEntries(entries.filter(([id]) => id));
 }

@@ -1,5 +1,6 @@
 import { CalendarCheck, KeyRound, ReceiptText } from 'lucide-react';
 import Link from 'next/link';
+import { Suspense } from 'react';
 
 import { SearchForm } from '../../components/SearchForm';
 import { HomeAvailability } from '../../components/HomeAvailability';
@@ -8,10 +9,17 @@ import { StayImage as Image } from '../../components/StayImage';
 import { StorefrontShell } from '../../components/StorefrontShell';
 import { resolveStorefrontBrand } from '../../lib/brand';
 import { getPublicMarketplaceSettings } from '../../lib/data/marketplace';
-import { collectionCovers, searchPublicStays } from '../../lib/data/stays';
+import { collectionCovers, searchPublicStays, type PublicStay } from '../../lib/data/stays';
+import { checkHomeStaysAction } from '../../lib/data/stay-availability';
 import { formatMoney } from '../../lib/format';
 import { effectiveBaseRate } from '../../lib/stay-estimate';
 import { getStorefrontLocale } from '../../lib/data/storefront-locale';
+
+/** Availability and totals for the opening dates, checked on the server and streamed in after the hero. */
+async function CheckedHomeAvailability({ stays, initialDay }: { stays: PublicStay[]; initialDay: string }) {
+  const evidence = await checkHomeStaysAction({ stays: stays.map(stay => ({ id: stay.id, slug: stay.slug, title: stay.title })), checkIn: initialDay, checkOut: addDaysIso(initialDay, 3), adults: 2 }).catch(() => undefined);
+  return <HomeAvailability stays={stays} initialDay={initialDay} initialEvidence={evidence} />;
+}
 
 export async function StorefrontLandingPage() {
   const locale = await getStorefrontLocale();
@@ -20,6 +28,7 @@ export async function StorefrontLandingPage() {
   const { results, error } = await searchPublicStays({ adults: 1 });
   const hero = results[0];
   const heroImage = hero?.media?.[0];
+  const openingDay = addDaysIso(globalEarliestCheckInIso(), 7);
   // Complete collection counts and covers from the server, not the first page of homes.
   const { collections } = await collectionCovers({ adults: 1 });
 
@@ -56,7 +65,7 @@ export async function StorefrontLandingPage() {
       <div className="stay-hero-search"><SearchForm variant="hero" /></div>
     </section>
 
-    {results.length ? <HomeAvailability stays={results} initialDay={addDaysIso(globalEarliestCheckInIso(), 7)} /> : null}
+    {results.length ? <Suspense fallback={<HomeAvailability stays={results} initialDay={openingDay} pending />}><CheckedHomeAvailability stays={results} initialDay={openingDay} /></Suspense> : null}
 
     {/* Each home is listed once: the availability rows above already show every home with its
         photo, nightly calendar and price, so the card grid appears only when there's nothing to list. */}
