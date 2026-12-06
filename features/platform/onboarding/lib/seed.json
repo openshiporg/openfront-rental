@@ -193,7 +193,10 @@
             "altText": "Timber cabin beside a calm Adirondack lake",
             "caption": "Private shoreline at first light"
           },
-          { "imagePath": "/images/stays/pineglass-cabin-02.jpg", "altText": "Warm cabin living room with broad windows", "caption": "The lake room" }
+          { "imagePath": "/images/stays/pineglass-cabin-02.jpg", "altText": "Warm cabin living room with broad windows", "caption": "The lake room" },
+          { "imagePath": "/images/stays/pineglass-cabin-03.jpg", "altText": "Cabin deck above a calm lake at dawn", "caption": "Deck at dawn" },
+          { "imagePath": "/images/stays/pineglass-cabin-04.jpg", "altText": "Cedar kitchen with a window onto pines", "caption": "Cedar kitchen" },
+          { "imagePath": "/images/stays/pineglass-cabin-05.jpg", "altText": "Cabin bedroom with tall windows onto the forest", "caption": "Forest bedroom" }
         ],
         "houseRules": [
           {
@@ -293,7 +296,10 @@
             "altText": "Coastal villa looking across the Pacific",
             "caption": "The headlands terrace"
           },
-          { "imagePath": "/images/stays/tidehouse-villa-02.jpg", "altText": "Airy villa interior with ocean-facing windows", "caption": "Pacific room" }
+          { "imagePath": "/images/stays/tidehouse-villa-02.jpg", "altText": "Airy villa interior with ocean-facing windows", "caption": "Pacific room" },
+          { "imagePath": "/images/stays/tidehouse-villa-03.jpg", "altText": "Hot tub on a stone terrace above the Pacific", "caption": "Sheltered hot tub" },
+          { "imagePath": "/images/stays/tidehouse-villa-04.jpg", "altText": "Oak dining table for eight facing the ocean", "caption": "The long table" },
+          { "imagePath": "/images/stays/tidehouse-villa-05.jpg", "altText": "Bright bedroom with an ocean view", "caption": "Ocean bedroom" }
         ],
         "houseRules": [
           { "ruleType": "pets", "title": "No pets", "description": "The home is kept allergy-aware.", "isAllowed": false },
@@ -377,7 +383,10 @@
             "altText": "Brick loft living room with tall windows",
             "caption": "Original foundry windows"
           },
-          { "imagePath": "/images/stays/foundry-loft-02.jpg", "altText": "Calm loft bedroom with linen bedding", "caption": "The brick room" }
+          { "imagePath": "/images/stays/foundry-loft-02.jpg", "altText": "Calm loft bedroom with linen bedding", "caption": "The brick room" },
+          { "imagePath": "/images/stays/foundry-loft-03.jpg", "altText": "Loft kitchen with original beams and steel windows", "caption": "Chef's kitchen" },
+          { "imagePath": "/images/stays/foundry-loft-04.jpg", "altText": "Shaded iron balcony above a quiet lane", "caption": "Balcony above the lane" },
+          { "imagePath": "/images/stays/foundry-loft-05.jpg", "altText": "Bathroom with a walk-in shower and brass fixtures", "caption": "Bathroom" }
         ],
         "houseRules": [
           { "ruleType": "pets", "title": "No pets", "description": "Service animals are accommodated as required.", "isAllowed": false },
@@ -471,7 +480,10 @@
             "imagePath": "/images/stays/juniper-house-02.jpg",
             "altText": "Minimal desert living room in warm natural tones",
             "caption": "The great room"
-          }
+          },
+          { "imagePath": "/images/stays/juniper-house-03.jpg", "altText": "Shaded courtyard with an outdoor shower at dusk", "caption": "Courtyard and outdoor shower" },
+          { "imagePath": "/images/stays/juniper-house-04.jpg", "altText": "Bedroom with a wide window onto desert boulders", "caption": "Boulder room" },
+          { "imagePath": "/images/stays/juniper-house-05.jpg", "altText": "Pale wood kitchen in morning light", "caption": "Kitchen" }
         ],
         "houseRules": [
           {
@@ -568,7 +580,10 @@
         "collections": ["mountain-houses"],
         "media": [
           { "imagePath": "/images/stays/alder-ridge-01.jpg", "altText": "Timber chalet on a snowy Vermont ridge", "caption": "Alder Ridge in winter" },
-          { "imagePath": "/images/stays/alder-ridge-02.jpg", "altText": "Chalet great room with stone fireplace", "caption": "The hearth room" }
+          { "imagePath": "/images/stays/alder-ridge-02.jpg", "altText": "Chalet great room with stone fireplace", "caption": "The hearth room" },
+          { "imagePath": "/images/stays/alder-ridge-03.jpg", "altText": "Chalet bedroom with white linen and a mountain view", "caption": "Ridge bedroom" },
+          { "imagePath": "/images/stays/alder-ridge-04.jpg", "altText": "Long dining table set for ten under timber beams", "caption": "The long table" },
+          { "imagePath": "/images/stays/alder-ridge-05.jpg", "altText": "Cedar sauna with a window onto snowy pines", "caption": "Sauna" }
         ],
         "houseRules": [
           { "ruleType": "pets", "title": "No pets", "description": "The owner maintains an allergy-aware home.", "isAllowed": false },
