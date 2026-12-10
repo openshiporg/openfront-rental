@@ -252,4 +252,7 @@
 @media (max-width: 900px) {
   .stay-root .stay-field-input input, .stay-root :is(input:not([type=checkbox], [type=radio]), select, textarea) { font-size: 1rem; }
   .stay-root .stay-stepper-controls button { width: 2.75rem; height: 2.75rem; }
+  /* The Where box is a 44px target on its own: it reaches up behind its label. */
+  .stay-root .stay-search-where .stay-field-input input { min-height: 2.75rem; margin-top: -1.15rem; padding-top: 1.15rem; }
+  .stay-root .stay-search-where .stay-field-input svg { align-self: flex-end; margin-bottom: .3rem; }
 }

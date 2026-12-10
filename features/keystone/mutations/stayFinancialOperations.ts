@@ -148,7 +148,7 @@ export async function refundStayPaymentOperation(
     await tx.payment.update({ where: { id: locked.id }, data: { refundedAmountCents, status: paymentStatus } });
     if (locked.reservationId) {
       const [reservation, payments, refunds, pendingAmendmentRefunds] = await Promise.all([
-        tx.reservation.findUnique({ where: { id: locked.reservationId }, select: { totalAmountCents: true, currencyCode: true, testMode: true } }),
+        tx.reservation.findUnique({ where: { id: locked.reservationId }, select: { totalAmountCents: true, currencyCode: true } }),
         tx.payment.findMany({
           where: { reservationId: locked.reservationId },
           select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true },
@@ -163,7 +163,7 @@ export async function refundStayPaymentOperation(
         }),
       ]);
       if (!reservation) throw new Error('Reservation not found while reconciling refund evidence.');
-      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
       const totalAmountCents = reservation.totalAmountCents || 0;
       const refundDueCents = Math.max(reconciliation.netPaidCents - totalAmountCents, 0);
       const recordedRefundLiabilityCents = pendingAmendmentRefunds._sum.amountCents || 0;

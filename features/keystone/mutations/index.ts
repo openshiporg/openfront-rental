@@ -107,7 +107,6 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         "Null when a recovered receipt's agreement link was reissued, revoked or expired since booking."
         agreementToken: String
         recovered: Boolean
-        testMode: Boolean
       }
 
       type CancelStayQuoteResult {

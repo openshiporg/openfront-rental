@@ -90,7 +90,7 @@ export async function requestStayCancellation(
         select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true },
       }),
     ]);
-    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
     if (reconciliation.netPaidCents !== (locked.amountPaidCents || 0)) {
       throw new Error('Reservation paid amount does not reconcile to settled payment evidence.');
     }

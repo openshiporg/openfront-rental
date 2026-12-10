@@ -67,7 +67,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       const closed = reservation.status === 'cancelled' || reservation.status === 'no_show';
       return <div className="min-w-0 max-w-[16rem]">
         <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || (capabilities.canReadGuests ? 'Guest pending' : reservation.confirmationCode)}</RowLink>
-        <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.testMode ? <span className={cn('font-medium', toneText.warning)}> · Holds no dates</span> : null}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
+        <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
         {/* Values from columns hidden on small screens, each shown once per breakpoint. */}
         <SubLine mobileOnly="xl">{reservation.listing?.title ? `${reservation.listing.title} · ` : ''}{plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
         <SubLine mobileOnly="lg">

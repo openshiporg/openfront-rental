@@ -676,16 +676,12 @@ function snapshotText(snapshot: unknown) {
 
 /**
  * Who actually signed, from the recorded evidence only: a guest through the signing link, setup
- * on a sample stay, a test booking's simulation, or unknown for older records without evidence.
+ * on a sample stay, or unknown for older records without evidence.
  */
 function signatureProvenance(agreement: any) {
   const evidence = agreement.signatureEvidence || null;
   const reservation = agreement.reservation || {};
-  if (evidence?.via === 'signing_link') {
-    return evidence.simulation || reservation.testMode
-      ? { kind: 'test' as const, label: 'Guest, via signing link · stay holds no dates', title: 'Signed on a stay that holds no dates', detail: 'The signature was given through the signing link of a stay that holds no dates. It doesn’t bind a booked stay.' }
-      : { kind: 'guest' as const, label: 'Guest, via signing link', title: '', detail: '' };
-  }
+  if (evidence?.via === 'signing_link') return { kind: 'guest' as const, label: 'Guest, via signing link', title: '', detail: '' };
   if (evidence?.provenance === 'onboarding_sample' || reservation.fixtureOrigin) {
     return { kind: 'sample' as const, label: 'Recorded by setup, not by a guest', title: 'Recorded by setup', detail: 'Setup created this signature on a stay it added. No guest agreed to these terms.' };
   }

@@ -21,10 +21,10 @@ export function fixtureEvidence(identifiedBy: string, details: Record<string, un
   return { identifiedBy, recordedAt: new Date().toISOString(), ...details };
 }
 
-/** Prisma: a stay that is real activity (not an identified fixture, not a test booking). */
-export const REAL_STAY = { fixtureOrigin: null, testMode: false } as const;
+/** Prisma: a stay that is real activity (not an identified fixture). */
+export const REAL_STAY = { fixtureOrigin: null } as const;
 /** Keystone GraphQL filter for the same. */
-export const REAL_STAY_FILTER = { fixtureOrigin: { equals: null }, testMode: { equals: false } } as const;
+export const REAL_STAY_FILTER = { fixtureOrigin: { equals: null } } as const;
 
 /** Prisma: a calendar block that holds real capacity. */
 export const REAL_CAPACITY_BLOCK = { fixtureOrigin: null } as const;

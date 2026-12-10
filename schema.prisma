@@ -695,7 +695,6 @@ model Reservation {
   tripTokenExpiresAt                  DateTime
   tripTokenRevokedAt                  DateTime?
   status                              String?                @default("pending")
-  testMode                            Boolean                @default(false)
   paymentStatus                       String?                @default("unpaid")
   source                              String?                @default("direct")
   checkInDate                         String                 @default("")

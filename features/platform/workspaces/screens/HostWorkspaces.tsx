@@ -637,7 +637,7 @@ export async function ReviewRecoveryWorkspace({ searchParams }: ListProps = {}) 
   const listings = data?.lowestRated || [];
 
   const columns: Array<Column<any>> = [
-    { id: 'review', header: 'Review', cell: (review) => <div className="min-w-0 max-w-xs">
+    { id: 'review', header: 'Review', cell: (review) => <div className="min-w-0 max-w-xs max-md:flex max-md:min-h-11 max-md:flex-col max-md:justify-center">
       <RowLink href={platformDetailPath('review', review.id)}>{review.listing?.title || 'Listing'}</RowLink>
       <SubLine>{review.guest?.name || sentence(review.direction)}{review.reservation?.confirmationCode ? ` · ${review.reservation.confirmationCode}` : ''}</SubLine>
       <SubLine mobileOnly="md">{formatTimestamp(review.publishedAt || review.submittedAt || review.createdAt)}</SubLine>

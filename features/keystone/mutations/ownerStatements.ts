@@ -199,7 +199,7 @@ export async function generateOwnerStatement(
       tx.reservation.findMany({
         where: { id: { in: stayIds }, hostOrganizationId },
         select: {
-          id: true, confirmationCode: true, status: true, source: true, testMode: true, fixtureOrigin: true, checkInDate: true, checkOutDate: true, currencyCode: true,
+          id: true, confirmationCode: true, status: true, source: true, fixtureOrigin: true, checkInDate: true, checkOutDate: true, currencyCode: true,
           lodgingSubtotalCents: true, feeTotalCents: true, taxTotalCents: true, discountTotalCents: true, totalAmountCents: true, amountPaidCents: true,
         },
       }),
@@ -211,10 +211,9 @@ export async function generateOwnerStatement(
 
     const creditsByStay = new Map<string, number>();
     for (const refund of stayRefunds) {
-      if (refund.payment?.provider === 'pp_stripe_stripe') continue; // test tender: no real credit
       creditsByStay.set(refund.reservationId, (creditsByStay.get(refund.reservationId) || 0) + concessionCreditCents(refund));
     }
-    const excluded = { otherCurrencyStays: 0, otherCurrencyRefunds: 0, otherCurrencyPayouts: 0, testModeStays: 0, sampleStays: 0, testTenderRefunds: 0, unrecognizedStatusStays: [] as string[], refundsOnUnrecognizedStays: 0, alreadyRecognizedStays: 0, alreadyRecognizedRefunds: 0, alreadyRecognizedPayouts: 0 };
+    const excluded = { otherCurrencyStays: 0, otherCurrencyRefunds: 0, otherCurrencyPayouts: 0, sampleStays: 0, unrecognizedStatusStays: [] as string[], refundsOnUnrecognizedStays: 0, alreadyRecognizedStays: 0, alreadyRecognizedRefunds: 0, alreadyRecognizedPayouts: 0 };
     const stayById = new Map<string, any>();
     for (const stay of stays) {
       const allocation = allocations.get(stay.id)!;
@@ -224,7 +223,6 @@ export async function generateOwnerStatement(
         propertyId: allocation.propertyId,
         status: stay.status || '',
         source: stay.source || 'direct',
-        testMode: stay.testMode === true,
         sample: Boolean(stay.fixtureOrigin),
         checkInDate: stay.checkInDate,
         checkOutDate: stay.checkOutDate,
@@ -241,10 +239,8 @@ export async function generateOwnerStatement(
       });
     }
 
-    // Test bookings are simulated (no real money is ever recorded on one), and other
-    // currencies belong on their own statement.
+    // Other currencies belong on their own statement.
     const eligibleStays = periodStayIds.map((id) => stayById.get(id)).filter(Boolean).filter((stay: any) => {
-      if (stay.testMode) { excluded.testModeStays += 1; return false; }
       // Setup sample stays are not real activity: no owner earnings, commission or payable.
       if (stay.sample) { excluded.sampleStays += 1; return false; }
       if (stay.currencyCode !== currencyCode) { excluded.otherCurrencyStays += 1; return false; }
@@ -260,9 +256,7 @@ export async function generateOwnerStatement(
       if (!stay || refund.status !== 'succeeded') return [];
       const recognizedOn = zonedTodayIso(timeZoneByProperty.get(stay.propertyId), new Date(refund.processedAt || refund.createdAt));
       if (recognizedOn < periodStart || recognizedOn >= periodEnd) return [];
-      if (stay.testMode || stay.sample) return [];
-      // A refund of Stripe test-mode tender returns no real money, whatever stay it is on.
-      if (refund.payment?.provider === 'pp_stripe_stripe') { excluded.testTenderRefunds += 1; return []; }
+      if (stay.sample) return [];
       if (stay.currencyCode !== currencyCode || (refund.currencyCode || '').toUpperCase() !== currencyCode) { excluded.otherCurrencyRefunds += 1; return []; }
       if (!recognizedStayStatuses.includes(stay.status)) { excluded.refundsOnUnrecognizedStays += 1; return []; }
       return [{ id: refund.id, reservationId: refund.reservationId, status: refund.status, amountCents: refund.amountCents, currencyCode: refund.currencyCode, recognizedOn, kind: refundKind(refund) }];

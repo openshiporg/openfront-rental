@@ -1,13 +1,13 @@
 /**
  * Public reputation comes only from genuine guest reviews: published, guest-to-host, tied to a
- * real stay (not a setup sample or a test booking). Stored listing counters, including any
+ * real stay (not a setup sample). Stored listing counters, including any
  * written by earlier setup runs, are kept as recorded but are not what guests are shown.
  */
 export const GENUINE_REVIEW = {
   status: 'published',
   direction: 'guest_to_host',
   publishedAt: { not: null },
-  reservation: { fixtureOrigin: null, testMode: false },
+  reservation: { fixtureOrigin: null },
 } as const;
 
 /** Keystone GraphQL filter for the same reviews. */
@@ -15,7 +15,7 @@ export const GENUINE_REVIEW_FILTER = {
   status: { equals: 'published' },
   direction: { equals: 'guest_to_host' },
   publishedAt: { not: null },
-  reservation: { fixtureOrigin: { equals: null }, testMode: { equals: false } },
+  reservation: { fixtureOrigin: { equals: null } },
 } as const;
 
 /** Count and average (hundredths) of genuine published reviews per listing. */

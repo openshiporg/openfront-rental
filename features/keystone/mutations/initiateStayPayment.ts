@@ -36,7 +36,6 @@ export async function initiateStayPayment(
         amountPaidCents: true,
         currencyCode: true,
         guestId: true,
-        testMode: true,
         fixtureOrigin: true,
       },
     });
@@ -54,9 +53,7 @@ export async function initiateStayPayment(
       }
       return replay;
     }
-    // A test booking is simulated: real money is never recorded against it.
-    if (locked.testMode) throw new Error('This stay holds no dates, so payments can’t be recorded against it.');
-    // A setup sample isn't a real stay either: real money for a real guest belongs on a real booking.
+    // A setup sample isn't a real stay: real money for a real guest belongs on a real booking.
     if (locked.fixtureOrigin) throw new Error('This stay came with the store setup, so payments can’t be recorded against it. Book the guest from New reservation.');
     if (!['pending', 'confirmed', 'in_stay', 'completed'].includes(locked.status || '')) {
       throw new Error('Manual payment cannot be initiated for a cancelled or no-show reservation.');
@@ -72,7 +69,7 @@ export async function initiateStayPayment(
         select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true },
       }),
     ]);
-    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode || 'USD', testMode: locked.testMode === true });
+    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode || 'USD' });
     if (reconciliation.openRefundCents > 0) throw new Error('Resolve open refund liabilities before initiating another payment.');
     const outstanding = unreservedReservationBalance({
       totalAmountCents: locked.totalAmountCents || 0,

@@ -76,7 +76,7 @@ export async function bookStayAction(formData: FormData) {
   const response = await keystoneClient<any>(`
     mutation CreateStayReservation($quoteToken: String!, $guestName: String!, $guestEmail: String!, $guestPhone: String, $guestNotes: String, $acceptedTermsVersion: String, $acceptedStoreTermsVersion: String, $privacyNoticeVersion: String, $receiptKey: String) {
       createStayReservation(quoteToken: $quoteToken, guestName: $guestName, guestEmail: $guestEmail, guestPhone: $guestPhone, guestNotes: $guestNotes, acceptedTermsVersion: $acceptedTermsVersion, acceptedStoreTermsVersion: $acceptedStoreTermsVersion, privacyNoticeVersion: $privacyNoticeVersion, receiptKey: $receiptKey) {
-        confirmationCode tripToken agreementToken status listing recovered testMode
+        confirmationCode tripToken agreementToken status listing recovered
       }
     }
   `, {

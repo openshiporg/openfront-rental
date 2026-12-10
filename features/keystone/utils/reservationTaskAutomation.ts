@@ -110,8 +110,8 @@ async function upsertRuleTask(tx: any, input: { rule: any; reservation: any; lis
 
 export async function createReservationTasksForTransition(tx: any, reservation: any, transition: string) {
   const triggers = triggersForTransition[transition];
-  // A test booking or a setup sample is not a real stay: it never creates work in the host's queues.
-  if (!triggers || reservation.testMode === true || reservation.fixtureOrigin) return [];
+  // A setup sample is not a real stay: it never creates work in the host's queues.
+  if (!triggers || reservation.fixtureOrigin) return [];
   const listing = await serviceListing(tx, reservation);
   if (!listing?.propertyId) return [];
   const rules = await tx.taskRule.findMany({

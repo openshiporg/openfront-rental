@@ -66,7 +66,6 @@ function reservationResult(reservation: any, tripToken: string, agreementToken: 
     tripToken,
     agreementToken,
     recovered,
-    testMode: reservation.testMode === true,
   };
 }
 
@@ -419,8 +418,6 @@ export async function createStayReservation(_root: unknown, args: CreateStayRese
           tripTokenExpiresAt: tripTokenExpiry(checkOutDate),
           status: instant ? 'confirmed' : 'pending',
           paymentStatus: 'unpaid',
-          // Public bookings are always real.
-          testMode: false,
           ...(bookedById ? { bookedById } : {}),
           source: operator ? 'operator' : 'direct',
           checkInDate,

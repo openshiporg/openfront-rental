@@ -24,7 +24,7 @@ import { OPERATIONAL_PROPERTY_SELECTION, operationalTimeZone } from '@/features/
 // Queue rows carry no nested lists, so the list stays well inside the GraphQL
 // list-path budget; the detail page loads one stay's lines, payments and blocks.
 const queueSelection = `
-  id confirmationCode status paymentStatus source testMode fixtureOrigin checkInDate checkOutDate
+  id confirmationCode status paymentStatus source fixtureOrigin checkInDate checkOutDate
   currencyCode totalAmountCents amountPaidCents
   listing { id title property { id name timezone } }
   ${OPERATIONAL_PROPERTY_SELECTION}
@@ -36,7 +36,7 @@ const quoted = (values: string[]) => values.map((value) => JSON.stringify(value)
 const refundFields = 'id refundNumber amountCents currencyCode status reason processedAt providerRefundId payment { id provider }';
 
 const detailSelection = `
-  id confirmationCode status paymentStatus source testMode fixtureOrigin checkInDate checkOutDate
+  id confirmationCode status paymentStatus source fixtureOrigin checkInDate checkOutDate
   scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt
   currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents guestNotes internalNotes
   cancelledAt cancellationReason cancelledBy

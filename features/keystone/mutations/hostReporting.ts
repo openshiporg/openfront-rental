@@ -144,7 +144,7 @@ export async function hostOperationsReport(
     const reservations = await readAll<any>((skip, take) => tx.reservation.findMany({
       where: overlap,
       select: {
-        id: true, status: true, testMode: true, fixtureOrigin: true, currencyCode: true, checkInDate: true, checkOutDate: true, listingId: true, accommodationUnitId: true,
+        id: true, status: true, fixtureOrigin: true, currencyCode: true, checkInDate: true, checkOutDate: true, listingId: true, accommodationUnitId: true,
         lodgingSubtotalCents: true, feeTotalCents: true, taxTotalCents: true, discountTotalCents: true, totalAmountCents: true, amountPaidCents: true,
       },
       orderBy: { id: 'asc' },
@@ -152,8 +152,8 @@ export async function hostOperationsReport(
       take,
     }), reportLimits.reservations);
     if (!reservations.complete) incomplete.push('reservations');
-    // Test bookings and onboarding samples are neither real occupancy nor real money.
-    const real = (reservation: any) => reservation.testMode !== true && !reservation.fixtureOrigin;
+    // Onboarding samples are neither real occupancy nor real money.
+    const real = (reservation: any) => !reservation.fixtureOrigin;
     const active = reservations.items.filter((reservation: any) => !excludedStayStatuses.includes(reservation.status) && real(reservation));
     const moneyStays = active;
     const sampleReservationCount = reservations.items.filter((reservation: any) => reservation.fixtureOrigin).length;
@@ -290,8 +290,7 @@ export async function hostOperationsReport(
 
     const datedInRange = { OR: [{ processedAt: { gte: startAt, lt: endAt } }, { processedAt: null, createdAt: { gte: startAt, lt: endAt } }] };
     // Real money only, judged per payment, never per booking, from each payment's own evidence
-    // (tenderKind): test tender (Stripe test-mode card payments or tender marked test, on any stay)
-    // and setup-sample tender are left out; any other recorded money counts, on any stay. Rows are
+    // (tenderKind): setup-sample tender is left out; any other recorded money counts, on any stay. Rows are
     // classified here rather than with JSON filters, which would drop payments missing a key.
     const REPORT_ROW_PAGE = 2000;
     const REPORT_ROW_LIMIT = 100_000;
@@ -310,7 +309,7 @@ export async function hostOperationsReport(
     });
     const succeededRefunds = await readSettledRows(tx.refund, {
       where: { hostOrganizationId, status: 'succeeded', AND: [datedInRange] },
-      select: { amountCents: true, currencyCode: true, paymentId: true, payment: { select: { provider: true, data: true } }, reservation: { select: { testMode: true } } },
+      select: { amountCents: true, currencyCode: true, paymentId: true, payment: { select: { provider: true, data: true } } },
     });
     const groupSum = (rows: any[]) => {
       const sums = new Map<string, number>();
@@ -318,10 +317,8 @@ export async function hostOperationsReport(
       return [...sums.entries()].map(([currencyCode, amountCents]) => ({ currencyCode, _sum: { amountCents } }));
     };
     const paymentGroups = groupSum(settledPayments.filter((payment: any) => isRealMoneyTender(tenderKind(payment))));
-    // A refund returns the kind of money its payment was; one without a payment follows its stay.
-    const refundGroups = groupSum(succeededRefunds.filter((refund: any) => (refund.payment ? isRealMoneyTender(tenderKind(refund.payment)) : refund.reservation?.testMode !== true)));
-    // Recorded test tender stays as evidence; it is counted, never added to real money.
-    const testTenderPaymentCount = settledPayments.filter((payment: any) => tenderKind(payment) === 'test').length;
+    // A refund returns the kind of money its payment was.
+    const refundGroups = groupSum(succeededRefunds.filter((refund: any) => !refund.payment || isRealMoneyTender(tenderKind(refund.payment))));
     // Statements built from setup sample stays, and payouts recorded against them or a sample
     // stay, are setup evidence: kept as recorded, counted, never real owner money.
     const notSamplePayout = { NOT: [{ reservation: { fixtureOrigin: { not: null } } }, { ownerStatement: SAMPLE_STATEMENT }] };
@@ -377,7 +374,6 @@ export async function hostOperationsReport(
     const statusGroups = await tx.reservation.groupBy({ by: ['status'], where: overlap, _count: { _all: true } });
     const sourceGroups = await tx.reservation.groupBy({ by: ['source'], where: overlap, _count: { _all: true } });
     const countsOf = (groups: any[], field: string) => Object.fromEntries(groups.map((group: any) => [group[field] || 'unknown', group._count?._all || 0]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-    const testModeReservationCount = await tx.reservation.count({ where: { ...overlap, testMode: true } });
 
     const now = capturedAt instanceof Date ? capturedAt : new Date(capturedAt);
     const openTasks = { hostOrganizationId, status: { notIn: ['completed', 'cancelled'] }, dueAt: { lt: endAt } };
@@ -409,8 +405,6 @@ export async function hostOperationsReport(
       supply,
       money,
       lodgingEstimatedReservationCount: stayAmountsComplete ? lodgingEstimatedReservationCount : null,
-      testModeReservationCount,
-      testTenderPaymentCount,
       sampleReservationCount,
       sampleStatementCount,
       reservationsByStatus: countsOf(statusGroups, 'status'),
@@ -455,7 +449,7 @@ const archiveCollections: ArchiveCollection[] = [
   {
     key: 'reservations',
     delegate: 'reservation',
-    select: fields('id listingId accommodationUnitId guestId agreementId securityDepositId confirmationCode status paymentStatus source testMode fixtureOrigin fixtureEvidence checkInDate checkOutDate scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt cancellationReason cancelledBy currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents bookingSnapshot guestNotes createdAt updatedAt'),
+    select: fields('id listingId accommodationUnitId guestId agreementId securityDepositId confirmationCode status paymentStatus source fixtureOrigin fixtureEvidence checkInDate checkOutDate scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt cancellationReason cancelledBy currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents bookingSnapshot guestNotes createdAt updatedAt'),
     sanitize: (row) => ({ ...row, bookingSnapshot: withoutPrivateAddress(row.bookingSnapshot) }),
   },
   {

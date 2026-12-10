@@ -1,4 +1,3 @@
-import { isTestTender } from '../utils/paymentReconciliation';
 import crypto from 'node:crypto';
 
 import { cancellationEntitlement } from '../utils/cancellationEntitlement';
@@ -34,7 +33,7 @@ export async function publicTrip(_root: unknown, args: { token: string; messages
           id confirmationCode status paymentStatus source checkInDate checkOutDate
           scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt
           currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents
-          tripTokenExpiresAt tripTokenRevokedAt bookingSnapshot testMode fixtureOrigin createdAt
+          tripTokenExpiresAt tripTokenRevokedAt bookingSnapshot fixtureOrigin createdAt
           listing {
             id title slug thumbnail
             property { ${PROPERTY_ARRIVAL_QUERY} }
@@ -147,7 +146,6 @@ export async function publicTrip(_root: unknown, args: { token: string; messages
       const page = guestThreadPage(reservation.conversation?.messages);
       return { messages: page.messages, earlierMessagesBefore: page.earlierMessagesBefore };
     })(),
-    testMode: reservation.testMode === true,
     // A setup sample stay: its money, deposit and any "signature" were recorded by setup.
     sample: Boolean(reservation.fixtureOrigin),
     // Each dated change with its total before and after and the addendum's real acceptance
@@ -170,7 +168,7 @@ export async function publicTrip(_root: unknown, args: { token: string; messages
       const signedBySetup = Boolean(reservation.fixtureOrigin) && agreement.status === 'signed' && signatureEvidence?.via !== 'signing_link';
       return signedBySetup ? { ...publicReservation.agreement, signatureName: null, signedAt: null, signedBySetup } : { ...publicReservation.agreement, signedBySetup: false };
     })() : null,
-    payments: (rawPayments || []).map(({ data, ...payment }: any) => ({ ...payment, isTest: isTestTender({ provider: payment.provider, data }) })),
+    payments: (rawPayments || []).map(({ data: _data, ...payment }: any) => payment),
     cancellationPreview: ['pending', 'confirmed'].includes(reservation.status)
       ? cancellationEntitlement({
           bookingSnapshot: snapshot,

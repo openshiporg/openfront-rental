@@ -300,7 +300,7 @@ export async function listingAvailabilityCalendar(prisma: any, listing: { id: st
     const inventory = await tx.listing.findUnique({ where: { id: listing.id }, select: { hostOrganizationId: true, accommodationUnitId: true } });
     if (!inventory || inventory.hostOrganizationId !== hostOrganizationId) throw new Error('Listing not found.');
     let listingIds = [listing.id];
-    // Test bookings and onboarding samples never reach a real channel calendar.
+    // Onboarding samples never reach a real channel calendar.
     let reservationWhere: Record<string, any> = { listingId: listing.id, status: { in: CAPACITY_RESERVATION_STATUSES }, ...REAL_STAY };
     if (inventory.accommodationUnitId) {
       const unit = await tx.accommodationUnit.findUnique({ where: { id: inventory.accommodationUnitId }, select: { hostOrganizationId: true } });

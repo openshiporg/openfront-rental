@@ -3790,7 +3790,6 @@ type Reservation {
   tripTokenExpiresAt: DateTime
   tripTokenRevokedAt: DateTime
   status: String
-  testMode: Boolean
   paymentStatus: String
   source: String
   checkInDate: String
@@ -3869,7 +3868,6 @@ input ReservationWhereInput {
   tripTokenExpiresAt: DateTimeFilter
   tripTokenRevokedAt: DateTimeNullableFilter
   status: StringNullableFilter
-  testMode: BooleanFilter
   paymentStatus: StringNullableFilter
   source: StringNullableFilter
   checkInDate: StringFilter
@@ -3933,7 +3931,6 @@ input ReservationOrderByInput {
   tripTokenExpiresAt: OrderDirection
   tripTokenRevokedAt: OrderDirection
   status: OrderDirection
-  testMode: OrderDirection
   paymentStatus: OrderDirection
   source: OrderDirection
   checkInDate: OrderDirection
@@ -3973,7 +3970,6 @@ input ReservationUpdateInput {
   tripTokenExpiresAt: DateTime
   tripTokenRevokedAt: DateTime
   status: String
-  testMode: Boolean
   paymentStatus: String
   source: String
   checkInDate: String
@@ -4091,7 +4087,6 @@ input ReservationCreateInput {
   tripTokenExpiresAt: DateTime
   tripTokenRevokedAt: DateTime
   status: String
-  testMode: Boolean
   paymentStatus: String
   source: String
   checkInDate: String
@@ -7511,7 +7506,6 @@ type CreateStayReservationResult {
   """
   agreementToken: String
   recovered: Boolean
-  testMode: Boolean
 }
 
 type CancelStayQuoteResult {

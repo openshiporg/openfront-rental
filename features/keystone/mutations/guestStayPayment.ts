@@ -66,7 +66,7 @@ async function reserveAttempt(context: any, tripToken: string, reservationId: st
       tx.payment.findMany({ where: { reservationId: locked.id } }),
       tx.refund.findMany({ where: { reservationId: locked.id } }),
     ]);
-    const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+    const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
     if (evidence.openRefundCents > 0) throw new Error('Contact your host about the outstanding refund before paying again.');
     if (evidence.netPaidCents >= locked.totalAmountCents) return null;
     const existing = payments.find((p: any) => p.provider === STRIPE_PROVIDER_CODE && ['pending', 'processing'].includes(p.status));

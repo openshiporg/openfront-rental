@@ -65,7 +65,7 @@ export async function findAccommodationUnitCapacityConflict(tx: any, {
       throw new Error('The selected accommodation unit must belong to the same host organization.');
     }
   }
-  // Test bookings and onboarding samples hold no real capacity.
+  // Onboarding samples hold no real capacity.
   const reservationWhere: Record<string, any> = {
     accommodationUnitId,
     ...REAL_STAY,

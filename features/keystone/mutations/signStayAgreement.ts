@@ -51,7 +51,7 @@ export async function signStayAgreement(
       throw new Error('Agreement link is invalid or expired.');
     }
     if (locked.status === 'signed') return locked;
-    const reservation = await tx.reservation.findFirst({ where: { agreementId: locked.id }, select: { status: true, testMode: true } });
+    const reservation = await tx.reservation.findFirst({ where: { agreementId: locked.id }, select: { status: true } });
     if (!reservation || ['cancelled', 'no_show'].includes(reservation.status || '')) {
       throw new Error('This stay is no longer active, so its agreement can’t be signed.');
     }
@@ -67,8 +67,6 @@ export async function signStayAgreement(
           statement: 'Read the captured terms and house rules and agreed to sign with the typed name.',
           termsSnapshotSha256: crypto.createHash('sha256').update(JSON.stringify(locked.termsSnapshot ?? null)).digest('hex'),
           via: 'signing_link',
-          // A legacy test booking's agreement is not a real stay.
-          ...(reservation.testMode ? { simulation: true } : {}),
         },
       },
     });

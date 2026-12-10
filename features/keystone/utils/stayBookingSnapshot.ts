@@ -29,9 +29,6 @@ export type StayConsentEvidence = {
 /** Lets a checkout receipt be replayed only by the same session with the same details. */
 export type StayConversionEvidence = { version: number; receiptKeyHash: string; requestFingerprint?: string; actorUserId: string | null };
 
-/** Recorded when the guest chose a test booking: no dates held, test-card payments only. */
-export type StaySimulationEvidence = { kind: 'test_booking'; chosenBy: 'guest'; statement: string };
-
 /** Recorded when staff booked the stay for the guest from the dashboard. */
 export type StayOperatorBookingEvidence = { userId: string; at: string; statement: string };
 
@@ -44,7 +41,6 @@ export type StayBookingSnapshotInput = {
   quote: StayQuoteSnapshot;
   consent?: StayConsentEvidence;
   conversion?: StayConversionEvidence;
-  simulation?: StaySimulationEvidence;
 };
 
 export type StayBookingSnapshot = {
@@ -56,7 +52,6 @@ export type StayBookingSnapshot = {
   quote: StayQuoteSnapshot;
   consent?: StayConsentEvidence;
   conversion?: StayConversionEvidence;
-  simulation?: StaySimulationEvidence;
   operatorBooking?: StayOperatorBookingEvidence;
 };
 
@@ -93,7 +88,6 @@ export function createStayBookingSnapshot(input: StayBookingSnapshotInput): Stay
     ...(input.consent ? { consent: structuredClone(input.consent) } : {}),
     ...(input.operatorBooking ? { operatorBooking: { ...input.operatorBooking } } : {}),
     ...(input.conversion ? { conversion: { ...input.conversion } } : {}),
-    ...(input.simulation ? { simulation: { ...input.simulation } } : {}),
   };
 }
 

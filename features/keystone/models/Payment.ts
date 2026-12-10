@@ -47,7 +47,7 @@ export const Payment = list({
     providerPaymentId: text({ isIndexed: 'unique' }),
     idempotencyKey: text({ isIndexed: 'unique' }),
     data: json(),
-    // Test, sample, manual, provider or unknown, from this payment's own evidence (never its booking's flag).
+    // Sample, manual, provider or unknown, from this payment's own evidence.
     tenderKind: virtual({
       field: graphql.field({ type: graphql.String, resolve: (item: any) => tenderKind(item) }),
       ui: { itemView: { fieldMode: 'read' }, listView: { fieldMode: 'hidden' }, createView: { fieldMode: 'hidden' } },

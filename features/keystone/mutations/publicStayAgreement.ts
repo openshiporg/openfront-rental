@@ -13,7 +13,7 @@ export async function publicStayAgreement(_root: unknown, args: { token: string 
   const records = await context.sudo().query.StayAgreement.findMany({
     where: { signingTokenHash: { equals: hashPublicOwnershipToken(args.token) } },
     take: 1,
-    query: 'id agreementNumber status title signerEmail signatureName signedAt signingTokenExpiresAt signingTokenRevokedAt termsSnapshot signatureEvidence reservation { status fixtureOrigin testMode }',
+    query: 'id agreementNumber status title signerEmail signatureName signedAt signingTokenExpiresAt signingTokenRevokedAt termsSnapshot signatureEvidence reservation { status fixtureOrigin }',
   });
   const raw = records[0];
   if (!raw) return null;
@@ -26,7 +26,6 @@ export async function publicStayAgreement(_root: unknown, args: { token: string 
   const agreement = {
     ...rest,
     sample,
-    simulation: raw.reservation?.testMode === true,
     signedBySetup,
     ...(signedBySetup ? { signatureName: null, signedAt: null } : {}),
   };

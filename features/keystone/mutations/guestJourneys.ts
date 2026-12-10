@@ -442,7 +442,7 @@ async function myGuestAccount(_root: unknown, args: { tripsOffset?: number | nul
       orderBy: [{ checkInDate: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: ACCOUNT_TRIPS_PAGE_SIZE,
-      query: 'confirmationCode status paymentStatus checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode testMode bookingSnapshot listing { slug status } accommodationUnit { property { timezone checkOutBy } }',
+      query: 'confirmationCode status paymentStatus checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode bookingSnapshot listing { slug status } accommodationUnit { property { timezone checkOutBy } }',
     }),
     sudo.query.Reservation.count({ where }),
   ]);
@@ -484,7 +484,6 @@ async function myGuestAccount(_root: unknown, args: { tripsOffset?: number | nul
         totalAmountCents: trip.totalAmountCents,
         amountPaidCents: trip.amountPaidCents,
         currencyCode: trip.currencyCode,
-        testMode: trip.testMode === true,
         listing: {
           title: booked.title || 'Your stay',
           thumbnail: booked.thumbnail || booked.media?.[0]?.url || null,

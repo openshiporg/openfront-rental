@@ -1,9 +1,7 @@
-import { isTestTender, reconcileReservationPaymentEvidence, reservationPaymentStatus } from './paymentReconciliation';
+import { reconcileReservationPaymentEvidence, reservationPaymentStatus } from './paymentReconciliation';
 import { createUncoveredRefundReviewLiabilities } from './refundReviewLiabilities';
 
 const settledPaymentStatuses = new Set(['succeeded', 'partially_refunded', 'refunded']);
-
-export { isTestTender } from './paymentReconciliation';
 
 type SettlementEvent = {
   id: string;
@@ -58,19 +56,13 @@ export async function settleSucceededPayment(tx: any, {
   if (!alreadySettled && !['pending', 'processing'].includes(payment.status)) {
     throw new Error(`Cannot settle a ${payment.status} payment.`);
   }
-  // Test money and real money never meet. New attempts of the other mode are refused where they
-  // start; one that still settles (an older attempt) is recorded as what actually happened and
-  // kept out of this booking's balance, never refused and forgotten.
-  const booking = payment.reservationId ? await tx.reservation.findUnique({ where: { id: payment.reservationId }, select: { testMode: true } }) : null;
-  const segregated = Boolean(booking) && isTestTender(payment) !== (booking?.testMode === true);
-
   const updated = alreadySettled ? payment : await tx.payment.update({
     where: { id: payment.id },
     data: {
       status: 'succeeded',
       processedAt,
       ...(processedByUserId ? { processedById: processedByUserId } : {}),
-      data: { ...(payment.data && typeof payment.data === 'object' ? payment.data : {}), settlement: evidence, ...(segregated ? { segregatedFromBooking: isTestTender(payment) ? 'test_tender_on_real_stay' : 'real_tender_on_test_booking' } : {}) },
+      data: { ...(payment.data && typeof payment.data === 'object' ? payment.data : {}), settlement: evidence },
     },
   });
 
@@ -88,10 +80,8 @@ export async function settleSucceededPayment(tx: any, {
       }),
     ]);
     if (reservation) {
-      const testMode = reservation.testMode === true;
-      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode });
-      // Liabilities are allocated only to tender of the booking's own mode.
-      const ledgerPayments = payments.filter((entry: any) => isTestTender(entry) === testMode);
+      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
+      const ledgerPayments = payments;
       const totalAmountCents = reservation.totalAmountCents || 0;
       const cancelled = ['cancelled', 'no_show'].includes(reservation.status || '');
       const targetLiabilityCents = cancelled

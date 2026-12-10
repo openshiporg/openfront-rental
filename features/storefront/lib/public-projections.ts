@@ -27,7 +27,6 @@ export function customerTrip(record: any): Record<string, any> | null {
   if (!record) return null;
   return {
     ...pick(record, ['confirmationCode', 'status', 'paymentStatus', 'checkInDate', 'checkOutDate', 'scheduledCheckInTime', 'scheduledCheckOutTime', 'checkedInAt', 'checkedOutAt', 'cancelledAt', 'currencyCode', 'lodgingSubtotalCents', 'feeTotalCents', 'taxTotalCents', 'discountTotalCents', 'securityDepositCents', 'totalAmountCents', 'amountPaidCents', 'balanceDueCents', 'refundDueCents', 'refundReviewCents', 'cancellationPolicy', 'earlierMessagesBefore']),
-    testMode: record.testMode === true,
     sample: record.sample === true,
     cancellationPreview: record.cancellationPreview ? pick(record.cancellationPreview, ['status', 'refundCents', 'reviewCents', 'refundBasisPoints', 'refundBase', 'basis', 'window', 'hoursBeforeCheckIn', 'assessmentId']) : null,
     listing: customerListing(record.listing),
@@ -44,7 +43,7 @@ export function customerTrip(record: any): Record<string, any> | null {
     lineItems: (record.lineItems || []).map((line: any) => pick(line, ['id', 'lineType', 'description', 'serviceDate', 'quantity', 'unitAmountCents', 'totalAmountCents', 'currencyCode'])),
     amendments: (record.amendments || []).map((amendment: any) => pick(amendment, ['id', 'previousCheckInDate', 'previousCheckOutDate', 'checkInDate', 'checkOutDate', 'createdAt', 'currencyCode', 'totalBeforeCents', 'totalAfterCents', 'guestAcceptance'])),
     refunds: (record.refunds || []).map((refund: any) => pick(refund, ['id', 'refundNumber', 'status', 'amountCents', 'currencyCode', 'processedAt'])),
-    payments: (record.payments || []).map((payment: any) => pick(payment, ['id', 'amountCents', 'refundedAmountCents', 'currencyCode', 'status', 'paymentMethod', 'processedAt', 'isTest'])),
+    payments: (record.payments || []).map((payment: any) => pick(payment, ['id', 'amountCents', 'refundedAmountCents', 'currencyCode', 'status', 'paymentMethod', 'processedAt'])),
     arrival: record.arrival ? {
       ...pick(record.arrival, ['instructions', 'checkInFrom', 'checkInUntil', 'checkOutBy', 'timezone']),
       address: record.arrival.address ? pick(record.arrival.address, ['addressLine1', 'addressLine2', 'city', 'region', 'postalCode', 'countryCode']) : null,

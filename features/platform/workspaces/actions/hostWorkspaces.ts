@@ -337,8 +337,8 @@ const openRefundStatuses = ['pending', 'processing', 'failed'];
 
 /**
  * Settled net and refunds owed, per currency, from complete reads; `null` when too many to
- * total here. Judged per payment, never per booking: test and setup-sample tender are not real
- * money and are left out; recorded real money counts on any stay.
+ * total here. Judged per payment, never per booking: setup-sample tender is not real money
+ * and is left out; recorded real money counts on any stay.
  */
 async function paymentTotals() {
   try {
@@ -347,10 +347,10 @@ async function paymentTotals() {
         items: payments(where: { status: { in: ["succeeded", "partially_refunded", "refunded"] } }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents refundedAmountCents currencyCode tenderKind }
       }`, 20_000),
       scan<any>('Open refunds', `query OpenRefundScan($skip: Int!, $take: Int!) {
-        items: refunds(where: { status: { in: ["pending", "processing", "failed"] }, NOT: [{ payment: null, reservation: { testMode: { equals: true } } }] }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents currencyCode payment { tenderKind } }
+        items: refunds(where: { status: { in: ["pending", "processing", "failed"] } }, orderBy: [{ id: asc }], skip: $skip, take: $take) { amountCents currencyCode payment { tenderKind } }
       }`),
     ]);
-    const real = (kind?: string | null) => !kind || !['test', 'sample'].includes(kind);
+    const real = (kind?: string | null) => kind !== 'sample';
     return {
       settledNet: payments.filter((payment: any) => real(payment.tenderKind)).map((payment: any) => ({ currencyCode: payment.currencyCode, cents: (payment.amountCents || 0) - (payment.refundedAmountCents || 0) })),
       refundsOwed: refunds.filter((refund: any) => real(refund.payment?.tenderKind)).map((refund: any) => ({ currencyCode: refund.currencyCode, cents: refund.amountCents || 0 })),
@@ -392,7 +392,7 @@ export async function getPaymentWorkspace(input: ListInput = {}) {
       payments(where: $matching, orderBy: [{ createdAt: desc }, { id: desc }], skip: $skip, take: $take) {
         id amountCents refundedAmountCents currencyCode status paymentMethod provider tenderKind providerPaymentId processedAt errorMessage createdAt
         paymentProvider { id name code isInstalled }
-        reservation { id confirmationCode status testMode fixtureOrigin guest { name } listing { title } }
+        reservation { id confirmationCode status fixtureOrigin guest { name } listing { title } }
         openRefunds: refunds(where: { status: { in: ["pending", "processing", "failed"] } }, orderBy: [{ createdAt: desc }, { id: desc }], take: 50) { id amountCents currencyCode }
       }
       ${counts.fields}

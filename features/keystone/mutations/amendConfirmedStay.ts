@@ -333,7 +333,6 @@ export async function amendConfirmedStayOperation(
           bookingSnapshot: true,
           tripTokenExpiresAt: true,
           tripTokenRevokedAt: true,
-          testMode: true,
         },
       }),
       tx.listing.findUnique({ where: { id: listingId }, select: { id: true, hostOrganizationId: true, accommodationUnitId: true } }),
@@ -345,7 +344,6 @@ export async function amendConfirmedStayOperation(
       || current.status !== 'confirmed') {
       throw new Error('Reservation allocation or dates changed; reload the stay before submitting an amendment.');
     }
-    if (current.testMode) throw new Error('This stay holds no dates, so it can’t be changed. Cancel it and book the new dates.');
     // The purchased listing prices the change (from the booking snapshot); the allocated unit,
     // which can differ after a re-accommodation, is what must hold the new dates.
     if (!listing || listing.hostOrganizationId !== hostOrganizationId
@@ -450,7 +448,6 @@ export async function amendConfirmedStayOperation(
       payments,
       refunds: refundEvidence,
       currencyCode: current.currencyCode,
-      testMode: current.testMode === true,
     });
     const { netPaidCents, hasRefunds } = reconciliation;
     if (netPaidCents !== amountsBefore.amountPaidCents) {

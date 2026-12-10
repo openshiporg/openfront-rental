@@ -53,10 +53,8 @@ export async function reassignStayReservation(_root: unknown, args: ReassignStay
         checkInDate: true,
         checkOutDate: true,
         internalNotes: true,
-        testMode: true,
       },
     });
-    if (beforeLock?.testMode) throw new Error('This stay holds no unit, so it can’t be reassigned.');
     if (!beforeLock?.hostOrganizationId || beforeLock.hostOrganizationId !== current.hostOrganizationId) {
       throw new Error('Reservation not found.');
     }

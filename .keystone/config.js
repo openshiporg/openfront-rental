@@ -284,7 +284,7 @@ function authorizeHostMembershipMutation({
 async function membershipsForSession(context) {
   const userId = context.session?.itemId;
   if (!userId || isPlatformAdministrator2(context.session)) return [];
-  const memberships = await context.query.HostMembership.findMany({
+  const memberships = await context.sudo().query.HostMembership.findMany({
     where: { user: { id: { equals: userId } }, status: { equals: "active" } },
     take: 100,
     query: "id membershipRole status hostOrganization { id }"
@@ -987,7 +987,24 @@ var import_fields9 = require("@keystone-6/core/fields");
 // features/keystone/lib/calendarSubscription.ts
 var import_promises = require("node:dns/promises");
 var import_node_net = __toESM(require("node:net"));
+var CALENDAR_FETCH_TIMEOUT_MS = 1e4;
+var MAX_CALENDAR_BYTES = 1e6;
 var CALENDAR_SUBSCRIPTION_INTERVAL_MS = 60 * 60 * 1e3;
+function privateIPv4(address) {
+  const [a, b] = address.split(".").map(Number);
+  return a === 0 || a === 10 || a === 127 || a === 100 && b >= 64 && b <= 127 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 198 && (b === 18 || b === 19) || a >= 224;
+}
+function isPublicAddress(address) {
+  const family = import_node_net.default.isIP(address);
+  if (family === 4) return !privateIPv4(address);
+  if (family === 6) {
+    const lower = address.toLowerCase();
+    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return !privateIPv4(mapped[1]);
+    return !(lower === "::" || lower === "::1" || lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe8") || lower.startsWith("fe9") || lower.startsWith("fea") || lower.startsWith("feb") || lower.startsWith("ff"));
+  }
+  return false;
+}
 function calendarUrlProblem(value) {
   let url;
   try {
@@ -1001,6 +1018,42 @@ function calendarUrlProblem(value) {
   if (import_node_net.default.isIP(url.hostname.replace(/^\[|\]$/g, "")) || !url.hostname.includes(".") || /\.(local|internal|localhost)$/i.test(url.hostname)) return "Calendar links must use a public host name.";
   if (value.length > 2e3) return "That calendar link is too long.";
   return null;
+}
+async function fetchSubscribedCalendar(value, fetchImpl = fetch) {
+  const problem = calendarUrlProblem(value);
+  if (problem) throw new Error(`Calendar link rejected: ${problem}`);
+  const url = new URL(value);
+  const addresses = await (0, import_promises.lookup)(url.hostname, { all: true });
+  if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) throw new Error("Calendar link rejected: the host does not resolve to a public address.");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CALENDAR_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(url, { redirect: "manual", signal: controller.signal, headers: { Accept: "text/calendar, text/plain;q=0.8" } });
+    if (response.status >= 300 && response.status < 400) throw new Error("Calendar link redirected; paste the final calendar link instead.");
+    if (!response.ok) throw new Error(`Calendar link answered ${response.status}.`);
+    const declared = Number(response.headers.get("content-length") || "0");
+    if (declared > MAX_CALENDAR_BYTES) throw new Error("Calendar is too large to import.");
+    const reader = response.body?.getReader();
+    if (!reader) return "";
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value: chunk } = await reader.read();
+      if (done) break;
+      total += chunk.byteLength;
+      if (total > MAX_CALENDAR_BYTES) {
+        await reader.cancel();
+        throw new Error("Calendar is too large to import.");
+      }
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("Calendar link timed out.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // features/keystone/models/ChannelListing.ts
@@ -2130,6 +2183,12 @@ var import_fields23 = require("@keystone-6/core/fields");
 // features/platform/store-settings/lib/icon-registry.ts
 var LOGO_ICONS = [
   {
+    id: "housekind",
+    name: "Housekind",
+    lightSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%" fill="none"><rect width="48" height="48" rx="13" fill="#423399"/><path d="M13.5 35V22.6L24 13.5l10.5 9.1V35z" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/><path d="M20.6 35v-5.2a3.4 3.4 0 0 1 6.8 0V35" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/></svg>`,
+    darkSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%" fill="none"><rect width="48" height="48" rx="13" fill="#423399"/><path d="M13.5 35V22.6L24 13.5l10.5 9.1V35z" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/><path d="M20.6 35v-5.2a3.4 3.4 0 0 1 6.8 0V35" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/></svg>`
+  },
+  {
     id: "3portals",
     name: "3Portals",
     lightSvg: `<svg fill="none" height="100%" viewBox="0 0 40 48" width="100%" xmlns="http://www.w3.org/2000/svg"><g clip-rule="evenodd" fill-rule="evenodd"><path d="m34.5868 8.40061-9.6868-2.59556c-.6687-.17919-1.2108.23679-1.2108.92911v10.02854c0 .6923.5421 1.3988 1.2108 1.578l9.6868 2.5955c.6687.1792 1.2109-.2368 1.2109-.9291v-10.02848c0-.69232-.5422-1.39882-1.2109-1.57801zm-9.6868-6.35625c-2.6749-.71674-4.8434.94718-4.8434 3.71647v10.02847c0 2.7693 2.1685 5.5953 4.8434 6.312l9.6868 2.5956c2.6749.7168 4.8434-.9472 4.8434-3.7165v-10.0284c0-2.76934-2.1685-5.59533-4.8434-6.31207z" fill="#8098f9"/><path d="m26.9812 16.5707-12.1085-3.2444c-.6687-.1792-1.2109.2368-1.2109.9291v12.5356c0 .6923.5422 1.3988 1.2109 1.578l12.1085 3.2445c.6687.1792 1.2108-.2368 1.2108-.9291v-12.5356c0-.6924-.5421-1.3989-1.2108-1.5781zm-12.1085-7.0051c-2.6749-.71674-4.8434.9472-4.8434 3.7165v12.5356c0 2.7693 2.1685 5.5953 4.8434 6.312l12.1085 3.2445c2.6749.7167 4.8433-.9472 4.8433-3.7165v-12.5356c0-2.7693-2.1684-5.5953-4.8433-6.312z" fill="#6172f3"/><path d="m19.3736 24.7409-14.53021-3.8934c-.66873-.1792-1.21085.2368-1.21085.9291v15.0428c0 .6923.54212 1.3988 1.21085 1.578l14.53021 3.8933c.6687.1792 1.2108-.2368 1.2108-.9291v-15.0427c0-.6923-.5421-1.3988-1.2108-1.578zm-14.53021-7.6541c-2.67493-.7167-4.84339.9472-4.84339 3.7165v15.0427c0 2.7693 2.16846 5.5953 4.84339 6.3121l14.53021 3.8933c2.6749.7168 4.8433-.9472 4.8433-3.7164v-15.0428c0-2.7693-2.1684-5.5953-4.8433-6.312z" fill="#444ce7"/></g></svg>`,
@@ -2599,11 +2658,11 @@ var MarketplaceSettings = (0, import_core22.list)({
       validation: { length: { max: 60 } },
       ui: { description: "Version label of the published terms of use. Guests accept this exact version at sign-up and checkout." }
     }),
+    // Legacy column kept for old data only; it is not in the API or the dashboard and gates nothing.
     allowTestBookings: (0, import_fields23.checkbox)({
       defaultValue: false,
-      ui: {
-        description: "Lets guests choose an explicit test booking while card checkout runs in Stripe test mode. Test bookings hold no dates, take only test-card payments, and are kept out of real money, statements and reports."
-      }
+      graphql: { omit: true },
+      ui: { createView: { fieldMode: "hidden" }, itemView: { fieldMode: "hidden" }, listView: { fieldMode: "hidden" } }
     }),
     currencyCode: (0, import_fields23.text)({ defaultValue: "USD", validation: { isRequired: true } }),
     locale: (0, import_fields23.text)({
@@ -2731,138 +2790,16 @@ var Message = (0, import_core23.list)({
 var import_core24 = require("@keystone-6/core");
 var import_fields25 = require("@keystone-6/core/fields");
 
-// features/keystone/utils/paymentReconciliation.ts
-var settledPaymentStatuses = /* @__PURE__ */ new Set(["succeeded", "partially_refunded", "refunded"]);
-var completedRefundStatuses = /* @__PURE__ */ new Set(["succeeded"]);
-var openRefundStatuses = /* @__PURE__ */ new Set(["pending", "processing", "failed"]);
-function assertCents(value, label, allowZero = true) {
-  if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) {
-    throw new Error(`${label} must be a ${allowZero ? "non-negative" : "positive"} integer number of cents.`);
-  }
-}
-function isTestTender(payment) {
-  const data = payment.data && typeof payment.data === "object" ? payment.data : {};
-  if (data.mode === "card") return false;
-  return payment.provider === "pp_stripe_stripe" || data.mode === "test";
-}
-function reconcileReservationPaymentEvidence({
-  payments,
-  refunds,
-  currencyCode,
-  testMode
-}) {
-  const expectedCurrency = currencyCode?.toUpperCase();
-  if (!expectedCurrency || !/^[A-Z]{3}$/.test(expectedCurrency)) {
-    throw new Error("Reservation currency code is invalid.");
-  }
-  const segregatedIds = new Set(payments.filter((payment) => isTestTender(payment) !== testMode).map((payment) => payment.id));
-  const segregatedTender = { count: segregatedIds.size, grossCents: 0, netCents: 0, completedRefundCents: 0, openRefundCents: 0, pendingCents: 0 };
-  const refundTotals = /* @__PURE__ */ new Map();
-  let completedRefundCents = 0;
-  let openRefundCents = 0;
-  let hasRefunds = false;
-  for (const refund of refunds) {
-    assertCents(refund.amountCents, `Refund ${refund.id} amount`, false);
-    if (refund.currencyCode?.toUpperCase() !== expectedCurrency) {
-      throw new Error("Refund currency does not match the reservation currency.");
-    }
-    if (refund.paymentId && segregatedIds.has(refund.paymentId)) {
-      if (completedRefundStatuses.has(refund.status || "")) {
-        segregatedTender.completedRefundCents += refund.amountCents;
-        refundTotals.set(refund.paymentId, (refundTotals.get(refund.paymentId) || 0) + refund.amountCents);
-      } else if (openRefundStatuses.has(refund.status || "")) segregatedTender.openRefundCents += refund.amountCents;
-      continue;
-    }
-    if (completedRefundStatuses.has(refund.status || "")) {
-      if (!refund.paymentId) throw new Error("A successful refund is missing its payment link.");
-      refundTotals.set(refund.paymentId, (refundTotals.get(refund.paymentId) || 0) + refund.amountCents);
-      completedRefundCents += refund.amountCents;
-      hasRefunds = true;
-    } else if (openRefundStatuses.has(refund.status || "")) {
-      openRefundCents += refund.amountCents;
-    }
-  }
-  let grossCollectedCents = 0;
-  let netPaidCents = 0;
-  let pendingTenderCents = 0;
-  const seenPaymentIds = /* @__PURE__ */ new Set();
-  for (const payment of payments) {
-    if (seenPaymentIds.has(payment.id)) throw new Error("Reservation payment evidence contains a duplicate payment.");
-    seenPaymentIds.add(payment.id);
-    const ledgerRefundCents = refundTotals.get(payment.id) || 0;
-    const segregated = segregatedIds.has(payment.id);
-    if (!settledPaymentStatuses.has(payment.status || "")) {
-      if ((payment.refundedAmountCents || 0) > 0 || ledgerRefundCents > 0) {
-        throw new Error("Payment status and refund evidence do not reconcile.");
-      }
-      if (["pending", "processing"].includes(payment.status || "")) {
-        assertCents(payment.amountCents, "Pending payment amount", false);
-        if (payment.currencyCode?.toUpperCase() !== expectedCurrency) {
-          throw new Error("Payment currency does not match the reservation currency.");
-        }
-        if (segregated) segregatedTender.pendingCents += payment.amountCents;
-        else pendingTenderCents += payment.amountCents;
-      }
-      continue;
-    }
-    assertCents(payment.amountCents, "Payment amount", false);
-    assertCents(payment.refundedAmountCents ?? 0, "Refunded payment amount");
-    if (payment.currencyCode?.toUpperCase() !== expectedCurrency) {
-      throw new Error("Payment currency does not match the reservation currency.");
-    }
-    const recordedRefundCents = payment.refundedAmountCents ?? 0;
-    if (recordedRefundCents > payment.amountCents || recordedRefundCents !== ledgerRefundCents) {
-      throw new Error("Payment refund totals do not reconcile to the refund ledger.");
-    }
-    if (payment.status === "succeeded" && ledgerRefundCents !== 0 || payment.status === "partially_refunded" && (ledgerRefundCents === 0 || ledgerRefundCents >= payment.amountCents) || payment.status === "refunded" && ledgerRefundCents !== payment.amountCents) {
-      throw new Error("Payment status and refund evidence do not reconcile.");
-    }
-    if (segregated) {
-      segregatedTender.grossCents += payment.amountCents;
-      segregatedTender.netCents += payment.amountCents - ledgerRefundCents;
-    } else {
-      grossCollectedCents += payment.amountCents;
-      netPaidCents += payment.amountCents - ledgerRefundCents;
-    }
-    refundTotals.delete(payment.id);
-  }
-  if ([...refundTotals.values()].some((amount) => amount > 0)) {
-    throw new Error("The successful refund ledger does not match the reservation payment records.");
-  }
-  assertCents(grossCollectedCents, "Gross collected amount");
-  assertCents(completedRefundCents, "Completed refund amount");
-  assertCents(netPaidCents, "Net paid amount");
-  assertCents(pendingTenderCents, "Pending tender amount");
-  assertCents(openRefundCents, "Open refund liability amount");
-  return { grossCollectedCents, completedRefundCents, netPaidCents, pendingTenderCents, openRefundCents, hasRefunds, segregatedTender };
-}
-function unreservedReservationBalance({ totalAmountCents, netPaidCents, pendingTenderCents }) {
-  assertCents(totalAmountCents, "Reservation total");
-  assertCents(netPaidCents, "Net paid amount");
-  assertCents(pendingTenderCents, "Pending tender amount");
-  return Math.max(totalAmountCents - netPaidCents - pendingTenderCents, 0);
-}
-function reservationPaymentStatus({ netPaidCents, totalAmountCents, hasRefunds, openRefundCents }) {
-  assertCents(netPaidCents, "Net paid amount");
-  assertCents(totalAmountCents, "Reservation total");
-  assertCents(openRefundCents, "Open refund liability amount");
-  if (openRefundCents > 0) return "refund_pending";
-  if (netPaidCents === 0) return hasRefunds ? "refunded" : "unpaid";
-  if (netPaidCents >= totalAmountCents) return "paid";
-  return hasRefunds ? "partially_refunded" : "partial";
-}
-
 // features/keystone/utils/tenderProvenance.ts
 function tenderKind(payment) {
   const data = payment.data && typeof payment.data === "object" && !Array.isArray(payment.data) ? payment.data : {};
   if (data.kind === "seeded_manual_capture" || data.provenance === "onboarding_sample") return "sample";
-  if (isTestTender(payment)) return "test";
   if (payment.provider === "pp_system_default" || payment.provider === "manual") return "manual";
   if (payment.provider) return "provider";
   return "unknown";
 }
 function isRealMoneyTender(kind) {
-  return kind === "manual" || kind === "provider" || kind === "unknown";
+  return kind !== "sample";
 }
 
 // features/keystone/models/Payment.ts
@@ -2908,7 +2845,7 @@ var Payment = (0, import_core24.list)({
     providerPaymentId: (0, import_fields25.text)({ isIndexed: "unique" }),
     idempotencyKey: (0, import_fields25.text)({ isIndexed: "unique" }),
     data: (0, import_fields25.json)(),
-    // Test, sample, manual, provider or unknown, from this payment's own evidence (never its booking's flag).
+    // Sample, manual, provider or unknown, from this payment's own evidence.
     tenderKind: (0, import_fields25.virtual)({
       field: import_core24.graphql.field({ type: import_core24.graphql.String, resolve: (item) => tenderKind(item) }),
       ui: { itemView: { fieldMode: "read" }, listView: { fieldMode: "hidden" }, createView: { fieldMode: "hidden" } }
@@ -2966,7 +2903,7 @@ async function createPaymentFunction({ reservation, amount, currency }) {
       currency: currency.toLowerCase(),
       reservationId: reservation?.id,
       confirmationCode: reservation?.confirmationCode,
-      instructions: "Record the offline payment. External card providers remain disabled until signed webhook and secret-storage work is complete."
+      instructions: "Record the offline payment."
     }
   };
 }
@@ -3022,11 +2959,11 @@ function stripeCredentialVersion() {
   return key ? import_node_crypto.default.createHash("sha256").update(`rental-stripe:${key}`).digest("hex").slice(0, 16) : null;
 }
 function stripeCheckoutEnabled() {
-  return process.env.STRIPE_ENABLED === "true" && Boolean(process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) && Boolean(process.env.STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_")) && Boolean(process.env.STRIPE_WEBHOOK_SECRET?.startsWith("whsec_"));
+  return process.env.STRIPE_ENABLED === "true" && /^sk_(test|live)_/.test(process.env.STRIPE_SECRET_KEY || "") && /^pk_(test|live)_/.test(process.env.STRIPE_PUBLISHABLE_KEY || "") && Boolean(process.env.STRIPE_WEBHOOK_SECRET?.startsWith("whsec_"));
 }
 function client() {
   const key = process.env.STRIPE_SECRET_KEY;
-  if (!key?.startsWith("sk_test_")) throw new Error("Card payment is not configured.");
+  if (!key || !/^sk_(test|live)_/.test(key)) throw new Error("Card payment is not configured.");
   return new import_stripe.default(key, { timeout: 2e4, maxNetworkRetries: 1 });
 }
 function settlement(intent) {
@@ -3049,7 +2986,6 @@ async function createPaymentFunction2({ amount, currency, reservation, idempoten
     payment_method_types: ["card"],
     metadata: { ...metadata, source: RENTAL_PAYMENT_SOURCE, reservationId: reservation.id, idempotencyKey }
   }, { idempotencyKey });
-  if (intent.livemode) throw new Error("Live payments are not available.");
   return { status: "pending", providerPaymentId: intent.id, data: { clientSecret: intent.client_secret } };
 }
 function intentResult(intent) {
@@ -3065,7 +3001,7 @@ async function getPaymentStatusFunction2({ paymentId }) {
   return intentResult(await client().paymentIntents.retrieve(paymentId));
 }
 function assertIntentIdentity(intent, expected) {
-  if (intent.livemode || intent.metadata?.source !== RENTAL_PAYMENT_SOURCE || intent.metadata?.rentalPaymentId !== expected.rentalPaymentId || (intent.metadata?.reservationId || null) !== (expected.reservationId || null) || expected.idempotencyKey && intent.metadata?.idempotencyKey !== expected.idempotencyKey || intent.amount !== expected.amountCents || intent.currency.toUpperCase() !== expected.currencyCode.toUpperCase()) {
+  if (intent.metadata?.source !== RENTAL_PAYMENT_SOURCE || intent.metadata?.rentalPaymentId !== expected.rentalPaymentId || (intent.metadata?.reservationId || null) !== (expected.reservationId || null) || expected.idempotencyKey && intent.metadata?.idempotencyKey !== expected.idempotencyKey || intent.amount !== expected.amountCents || intent.currency.toUpperCase() !== expected.currencyCode.toUpperCase()) {
     throw new Error("This card payment doesn\u2019t match this payment attempt. Nothing was changed.");
   }
 }
@@ -3079,7 +3015,7 @@ async function cancelPaymentFunction({ paymentId, expected }) {
 async function findPaymentFunction({ rentalPaymentId }) {
   if (!/^[a-z0-9]+$/i.test(rentalPaymentId)) throw new Error("Invalid card payment reference.");
   const found = await client().paymentIntents.search({ query: `metadata['rentalPaymentId']:'${rentalPaymentId}'`, limit: 10 });
-  const own = found.data.filter((intent) => !intent.livemode && intent.metadata?.source === RENTAL_PAYMENT_SOURCE && intent.metadata?.rentalPaymentId === rentalPaymentId);
+  const own = found.data.filter((intent) => intent.metadata?.source === RENTAL_PAYMENT_SOURCE && intent.metadata?.rentalPaymentId === rentalPaymentId);
   if (own.length > 1) throw new Error("More than one card payment matches this attempt. Reconcile it in Stripe.");
   return own[0] ? intentResult(own[0]) : null;
 }
@@ -3094,17 +3030,17 @@ function verifyWebhook({ rawBody, headers }) {
     throw new Error("Payment webhook signature is invalid.");
   }
   const intent = event.data.object;
-  if (event.livemode || event.type !== "payment_intent.succeeded" || intent.metadata?.source !== RENTAL_PAYMENT_SOURCE) {
+  if (event.type !== "payment_intent.succeeded" || intent.metadata?.source !== RENTAL_PAYMENT_SOURCE) {
     return { id: event.id, type: "ignored" };
   }
-  if (intent.status !== "succeeded" || intent.livemode) throw new Error("Payment settlement is incomplete.");
+  if (intent.status !== "succeeded") throw new Error("Payment settlement is incomplete.");
   return { id: event.id, type: "payment.succeeded", data: { ...settlement(intent), providerPaymentId: intent.id } };
 }
 async function createRefundFunction({ providerPaymentId, amount, idempotencyKey, metadata, expected, firstSubmittedAt }) {
   if (!providerPaymentId.startsWith("pi_") || !Number.isSafeInteger(amount) || amount <= 0 || !idempotencyKey || !metadata?.rentalRefundId) throw new Error("Invalid card refund request.");
   const stripe = client();
   const intent = await stripe.paymentIntents.retrieve(providerPaymentId);
-  if (intent.livemode || intent.metadata?.source !== RENTAL_PAYMENT_SOURCE || intent.metadata?.rentalPaymentId !== expected.rentalPaymentId || (intent.metadata?.reservationId || null) !== (expected.reservationId || null)) throw new Error("This card payment doesn\u2019t match this refund. Nothing was changed.");
+  if (intent.metadata?.source !== RENTAL_PAYMENT_SOURCE || intent.metadata?.rentalPaymentId !== expected.rentalPaymentId || (intent.metadata?.reservationId || null) !== (expected.reservationId || null)) throw new Error("This card payment doesn\u2019t match this refund. Nothing was changed.");
   let prior;
   let startingAfter;
   for (let page = 0; !prior; page += 1) {
@@ -3153,32 +3089,6 @@ function refundResult(refund, providerPaymentId) {
 }
 
 // features/integrations/payment/index.ts
-function verifySignedWebhook({ rawBody, signature, secret }) {
-  if (!secret || !signature) throw new Error("Payment webhook signature is required.");
-  const expected = import_node_crypto2.default.createHmac("sha256", secret).update(rawBody).digest("hex");
-  const providedBuffer = Buffer.from(signature, "utf8");
-  const expectedBuffer = Buffer.from(expected, "utf8");
-  if (providedBuffer.length !== expectedBuffer.length || !import_node_crypto2.default.timingSafeEqual(providedBuffer, expectedBuffer)) {
-    throw new Error("Payment webhook signature is invalid.");
-  }
-  let event;
-  try {
-    event = JSON.parse(rawBody);
-  } catch {
-    throw new Error("Payment webhook payload is invalid.");
-  }
-  if (!event || typeof event !== "object" || Array.isArray(event)) {
-    throw new Error("Payment webhook event must be an object.");
-  }
-  const record5 = event;
-  if (typeof record5.id !== "string" || !record5.id || typeof record5.type !== "string" || !record5.type) {
-    throw new Error("Payment webhook event id and type are required.");
-  }
-  if (record5.data !== void 0 && (!record5.data || typeof record5.data !== "object" || Array.isArray(record5.data))) {
-    throw new Error("Payment webhook event data must be an object.");
-  }
-  return event;
-}
 var manualAdapter = {
   code: "pp_system_default",
   mode: "manual",
@@ -3188,31 +3098,6 @@ var manualAdapter = {
   refundPayment: refundPaymentFunction,
   getPaymentStatus: getPaymentStatusFunction,
   generatePaymentLink: generatePaymentLinkFunction
-};
-var signedTestAdapter = {
-  code: "pp_signed_test",
-  mode: "signed_test",
-  capabilities: ["getPaymentStatus", "verifyWebhook"],
-  async createPayment() {
-    throw new Error("The signed test provider is webhook-only.");
-  },
-  async capturePayment() {
-    throw new Error("The signed test provider settles only through verified webhooks.");
-  },
-  async refundPayment() {
-    throw new Error("The signed test provider does not issue refunds.");
-  },
-  async getPaymentStatus({ paymentId }) {
-    return { status: "pending", data: { paymentId } };
-  },
-  async generatePaymentLink() {
-    return null;
-  },
-  verifyWebhook({ rawBody, headers }) {
-    const secret = process.env.PAYMENT_WEBHOOK_SIGNED_TEST_SECRET || "";
-    const signature = headers.get("x-openfront-signature") || "";
-    return verifySignedWebhook({ rawBody, signature, secret });
-  }
 };
 var stripeAdapter = {
   code: "pp_stripe_stripe",
@@ -3237,7 +3122,6 @@ var stripeAdapter = {
 };
 var paymentProviderAdapters = {
   pp_system_default: manualAdapter,
-  pp_signed_test: signedTestAdapter,
   pp_stripe_stripe: stripeAdapter
 };
 function isSupportedPaymentProviderCode(providerCode) {
@@ -4074,15 +3958,6 @@ var Reservation = (0, import_core37.list)({
       ],
       defaultValue: "pending"
     }),
-    testMode: (0, import_fields38.checkbox)({
-      defaultValue: false,
-      access: { create: import_access44.denyAll, update: import_access44.denyAll },
-      ui: {
-        description: "A test booking the guest explicitly chose at checkout (store permission and Stripe test mode required). It holds no dates, takes only test-card payments, and is kept out of real money, statements and reports.",
-        itemView: { fieldMode: "read" },
-        createView: { fieldMode: "hidden" }
-      }
-    }),
     paymentStatus: (0, import_fields38.select)({
       type: "string",
       options: [
@@ -4628,7 +4503,23 @@ var import_core49 = require("@keystone-6/core");
 var import_access58 = require("@keystone-6/core/access");
 var import_fields50 = require("@keystone-6/core/fields");
 var User = (0, import_core49.list)({
-  hooks: { validateDelete: historyDeleteGuard("User") },
+  hooks: {
+    validateDelete: historyDeleteGuard("User"),
+    // A staff user (active, with a dashboard role) always has a host membership: it is what scopes every list and
+    // platform page. Joining, or being given a role, creates the active membership in the store; an invited one is accepted.
+    afterOperation: async ({ operation, item, context }) => {
+      if (operation === "delete" || !item?.id || item.isActive === false || !item.roleId) return;
+      const sudo = context.sudo();
+      const role = await sudo.prisma.role.findUnique({ where: { id: item.roleId }, select: { canAccessDashboard: true } });
+      if (!role?.canAccessDashboard) return;
+      const hosts = await sudo.prisma.hostOrganization.findMany({ select: { id: true }, take: 2 });
+      if (hosts.length !== 1) return;
+      const hostOrganizationId = hosts[0].id;
+      const existing = await sudo.prisma.hostMembership.findFirst({ where: { hostOrganizationId, userId: item.id }, select: { id: true, status: true } });
+      if (!existing) await sudo.prisma.hostMembership.create({ data: { hostOrganizationId, userId: item.id, membershipRole: "manager", status: "active" } });
+      else if (existing.status === "invited") await sudo.prisma.hostMembership.update({ where: { id: existing.id }, data: { status: "active" } });
+    }
+  },
   access: {
     operation: {
       ...(0, import_access58.allOperations)(isSignedIn),
@@ -4721,7 +4612,7 @@ var User = (0, import_core49.list)({
 });
 
 // features/keystone/models/index.ts
-var models = {
+var rawModels = {
   User,
   Role,
   MarketplaceSettings,
@@ -4772,12 +4663,89 @@ var models = {
   ChannelSyncEvent,
   DataExchangeJob
 };
+var NEVER_FILTERABLE = /TokenHash$|^tokenHash$/;
+var canQueryList = (listKey, args) => {
+  const list50 = rawModels[listKey];
+  const op = list50?.access?.operation?.query;
+  if (typeof op === "function" ? !op(args) : op === false) return false;
+  const filter = list50?.access?.filter?.query;
+  if (typeof filter !== "function") return true;
+  const scope = filter(args);
+  return scope === true || scope !== false && !!scope && listKey !== "User";
+};
+function filterGuarded(fields2) {
+  return Object.fromEntries(Object.entries(fields2).map(([key, field]) => {
+    if (key.startsWith("__group") || typeof field !== "function") return [key, field];
+    return [key, (data) => {
+      const f = field(data);
+      if (NEVER_FILTERABLE.test(key)) return { ...f, isFilterable: false, isOrderable: false };
+      const target = f.dbField?.kind === "relation" ? f.dbField.list : void 0;
+      const read = typeof f.access === "function" ? f.access : f.access?.read;
+      if (!target && typeof read !== "function") return f;
+      const allowed = (own) => (args) => {
+        if (own === false || typeof own === "function" && !own(args)) return false;
+        if (typeof read === "function" && !read({ session: args.session, context: args.context, listKey: args.listKey, fieldKey: args.fieldKey, operation: "read" })) return false;
+        return target ? canQueryList(target, args) : true;
+      };
+      return { ...f, isFilterable: allowed(f.isFilterable), isOrderable: allowed(f.isOrderable) };
+    }];
+  }));
+}
+var guardedModels = Object.fromEntries(Object.entries(rawModels).map(([key, config2]) => [key, { ...config2, fields: filterGuarded(config2.fields) }]));
+var models = Object.fromEntries(Object.entries(guardedModels).map(([key, config2]) => {
+  const operationQuery = config2?.access?.operation?.query;
+  const filterQuery = config2?.access?.filter?.query;
+  if (typeof operationQuery !== "function" && typeof filterQuery !== "function") return [key, config2];
+  const existing = config2?.ui?.isHidden;
+  const isHidden = (args) => {
+    if (existing === true || typeof existing === "function" && existing(args)) return true;
+    if (typeof operationQuery === "function" && !operationQuery(args)) return true;
+    return typeof filterQuery === "function" && filterQuery(args) === false;
+  };
+  return [key, { ...config2, ui: { ...config2.ui ?? {}, isHidden } }];
+}));
 
 // features/keystone/index.ts
 var import_session = require("@keystone-6/core/session");
 
 // features/keystone/mutations/index.ts
 var import_schema = require("@graphql-tools/schema");
+
+// features/keystone/utils/guestRequestError.ts
+var import_graphql = require("graphql");
+
+// features/keystone/utils/hostCommandError.ts
+var GENERIC_MESSAGE = "That action couldn\u2019t be completed. Refresh and try again.";
+function safeHostCommandMessage(error) {
+  if (!(error instanceof Error)) return GENERIC_MESSAGE;
+  const record5 = error;
+  if (typeof record5.type === "string" && record5.type.startsWith("Stripe")) {
+    if (record5.type === "StripeConnectionError" || record5.type === "StripeAPIError") return "Stripe couldn\u2019t be reached. Try again in a moment.";
+    if (record5.type === "StripeAuthenticationError" || record5.type === "StripePermissionError") return "Card refunds aren\u2019t configured for this store.";
+    if (record5.code === "charge_already_refunded") return "Stripe reports this charge is already fully refunded.";
+    return "Stripe declined the refund request. Check the payment in Stripe before trying again.";
+  }
+  if (error.constructor?.name?.startsWith("Prisma") || typeof record5.code === "string" && /^P\d{4}$/.test(record5.code)) return GENERIC_MESSAGE;
+  const message = error.message?.trim();
+  if (!message || message.length > 400 || /prisma|invalid `|SELECT |INSERT |UPDATE "/i.test(message)) return GENERIC_MESSAGE;
+  return message;
+}
+
+// features/keystone/utils/guestRequestError.ts
+var GUEST_REQUEST_REFUSED = "STAY_REQUEST_REFUSED";
+var GENERIC = safeHostCommandMessage(null);
+function guestFacing(resolver) {
+  return async (...args) => {
+    try {
+      return await resolver(...args);
+    } catch (error) {
+      if (error instanceof import_graphql.GraphQLError) throw error;
+      const message = safeHostCommandMessage(error);
+      if (message === GENERIC) throw error;
+      throw new import_graphql.GraphQLError(message, { extensions: { code: GUEST_REQUEST_REFUSED } });
+    }
+  };
+}
 
 // features/keystone/utils/manualPaymentLifecycle.ts
 var import_node_crypto4 = __toESM(require("node:crypto"));
@@ -4889,6 +4857,105 @@ async function findProviderPayment({ provider, rentalPaymentId }) {
   return adapter.findPayment({ rentalPaymentId });
 }
 
+// features/keystone/utils/paymentReconciliation.ts
+var settledPaymentStatuses = /* @__PURE__ */ new Set(["succeeded", "partially_refunded", "refunded"]);
+var completedRefundStatuses = /* @__PURE__ */ new Set(["succeeded"]);
+var openRefundStatuses = /* @__PURE__ */ new Set(["pending", "processing", "failed"]);
+function assertCents(value, label, allowZero = true) {
+  if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) {
+    throw new Error(`${label} must be a ${allowZero ? "non-negative" : "positive"} integer number of cents.`);
+  }
+}
+function reconcileReservationPaymentEvidence({
+  payments,
+  refunds,
+  currencyCode
+}) {
+  const expectedCurrency = currencyCode?.toUpperCase();
+  if (!expectedCurrency || !/^[A-Z]{3}$/.test(expectedCurrency)) {
+    throw new Error("Reservation currency code is invalid.");
+  }
+  const refundTotals = /* @__PURE__ */ new Map();
+  let completedRefundCents = 0;
+  let openRefundCents = 0;
+  let hasRefunds = false;
+  for (const refund of refunds) {
+    assertCents(refund.amountCents, `Refund ${refund.id} amount`, false);
+    if (refund.currencyCode?.toUpperCase() !== expectedCurrency) {
+      throw new Error("Refund currency does not match the reservation currency.");
+    }
+    if (completedRefundStatuses.has(refund.status || "")) {
+      if (!refund.paymentId) throw new Error("A successful refund is missing its payment link.");
+      refundTotals.set(refund.paymentId, (refundTotals.get(refund.paymentId) || 0) + refund.amountCents);
+      completedRefundCents += refund.amountCents;
+      hasRefunds = true;
+    } else if (openRefundStatuses.has(refund.status || "")) {
+      openRefundCents += refund.amountCents;
+    }
+  }
+  let grossCollectedCents = 0;
+  let netPaidCents = 0;
+  let pendingTenderCents = 0;
+  const seenPaymentIds = /* @__PURE__ */ new Set();
+  for (const payment of payments) {
+    if (seenPaymentIds.has(payment.id)) throw new Error("Reservation payment evidence contains a duplicate payment.");
+    seenPaymentIds.add(payment.id);
+    const ledgerRefundCents = refundTotals.get(payment.id) || 0;
+    if (!settledPaymentStatuses.has(payment.status || "")) {
+      if ((payment.refundedAmountCents || 0) > 0 || ledgerRefundCents > 0) {
+        throw new Error("Payment status and refund evidence do not reconcile.");
+      }
+      if (["pending", "processing"].includes(payment.status || "")) {
+        assertCents(payment.amountCents, "Pending payment amount", false);
+        if (payment.currencyCode?.toUpperCase() !== expectedCurrency) {
+          throw new Error("Payment currency does not match the reservation currency.");
+        }
+        pendingTenderCents += payment.amountCents;
+      }
+      continue;
+    }
+    assertCents(payment.amountCents, "Payment amount", false);
+    assertCents(payment.refundedAmountCents ?? 0, "Refunded payment amount");
+    if (payment.currencyCode?.toUpperCase() !== expectedCurrency) {
+      throw new Error("Payment currency does not match the reservation currency.");
+    }
+    const recordedRefundCents = payment.refundedAmountCents ?? 0;
+    if (recordedRefundCents > payment.amountCents || recordedRefundCents !== ledgerRefundCents) {
+      throw new Error("Payment refund totals do not reconcile to the refund ledger.");
+    }
+    if (payment.status === "succeeded" && ledgerRefundCents !== 0 || payment.status === "partially_refunded" && (ledgerRefundCents === 0 || ledgerRefundCents >= payment.amountCents) || payment.status === "refunded" && ledgerRefundCents !== payment.amountCents) {
+      throw new Error("Payment status and refund evidence do not reconcile.");
+    }
+    grossCollectedCents += payment.amountCents;
+    netPaidCents += payment.amountCents - ledgerRefundCents;
+    refundTotals.delete(payment.id);
+  }
+  if ([...refundTotals.values()].some((amount) => amount > 0)) {
+    throw new Error("The successful refund ledger does not match the reservation payment records.");
+  }
+  assertCents(grossCollectedCents, "Gross collected amount");
+  assertCents(completedRefundCents, "Completed refund amount");
+  assertCents(netPaidCents, "Net paid amount");
+  assertCents(pendingTenderCents, "Pending tender amount");
+  assertCents(openRefundCents, "Open refund liability amount");
+  return { grossCollectedCents, completedRefundCents, netPaidCents, pendingTenderCents, openRefundCents, hasRefunds };
+}
+function unreservedReservationBalance({ totalAmountCents, netPaidCents, pendingTenderCents }) {
+  assertCents(totalAmountCents, "Reservation total");
+  assertCents(netPaidCents, "Net paid amount");
+  assertCents(pendingTenderCents, "Pending tender amount");
+  return Math.max(totalAmountCents - netPaidCents - pendingTenderCents, 0);
+}
+function reservationPaymentStatus({ netPaidCents, totalAmountCents, hasRefunds, openRefundCents }) {
+  assertCents(netPaidCents, "Net paid amount");
+  assertCents(totalAmountCents, "Reservation total");
+  assertCents(openRefundCents, "Open refund liability amount");
+  if (openRefundCents > 0) return "refund_pending";
+  if (netPaidCents === 0) return hasRefunds ? "refunded" : "unpaid";
+  if (netPaidCents >= totalAmountCents) return "paid";
+  return hasRefunds ? "partially_refunded" : "partial";
+}
+
 // features/keystone/utils/refundReviewLiabilities.ts
 var import_node_crypto5 = __toESM(require("node:crypto"));
 var settledStatuses = /* @__PURE__ */ new Set(["succeeded", "partially_refunded", "refunded"]);
@@ -4997,15 +5064,13 @@ async function settleSucceededPayment(tx, {
   if (!alreadySettled && !["pending", "processing"].includes(payment.status)) {
     throw new Error(`Cannot settle a ${payment.status} payment.`);
   }
-  const booking = payment.reservationId ? await tx.reservation.findUnique({ where: { id: payment.reservationId }, select: { testMode: true } }) : null;
-  const segregated = Boolean(booking) && isTestTender(payment) !== (booking?.testMode === true);
   const updated = alreadySettled ? payment : await tx.payment.update({
     where: { id: payment.id },
     data: {
       status: "succeeded",
       processedAt,
       ...processedByUserId ? { processedById: processedByUserId } : {},
-      data: { ...payment.data && typeof payment.data === "object" ? payment.data : {}, settlement: evidence, ...segregated ? { segregatedFromBooking: isTestTender(payment) ? "test_tender_on_real_stay" : "real_tender_on_test_booking" } : {} }
+      data: { ...payment.data && typeof payment.data === "object" ? payment.data : {}, settlement: evidence }
     }
   });
   if (payment.reservationId) {
@@ -5022,14 +5087,13 @@ async function settleSucceededPayment(tx, {
       })
     ]);
     if (reservation) {
-      const testMode = reservation.testMode === true;
-      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode });
-      const ledgerPayments = payments.filter((entry) => isTestTender(entry) === testMode);
+      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
+      const ledgerPayments = payments;
       const totalAmountCents = reservation.totalAmountCents || 0;
       const cancelled = ["cancelled", "no_show"].includes(reservation.status || "");
       const targetLiabilityCents = cancelled ? reconciliation.netPaidCents : Math.max(reconciliation.netPaidCents - totalAmountCents, 0);
       let liability = { createdCents: 0 };
-      if (targetLiabilityCents > 0) {
+      if (targetLiabilityCents > 0 && !(alreadySettled && cancelled)) {
         const lateSettlement = cancelled;
         const reason = reservation.status === "no_show" ? "stay_issue" : cancelled && reservation.cancelledBy === "host" ? "host_cancellation" : cancelled ? "guest_cancellation" : "overpayment";
         liability = await createUncoveredRefundReviewLiabilities(tx, {
@@ -5120,7 +5184,7 @@ var FIXTURE_ORIGIN = "onboarding_sample";
 function fixtureEvidence(identifiedBy, details = {}) {
   return { identifiedBy, recordedAt: (/* @__PURE__ */ new Date()).toISOString(), ...details };
 }
-var REAL_STAY = { fixtureOrigin: null, testMode: false };
+var REAL_STAY = { fixtureOrigin: null };
 var REAL_CAPACITY_BLOCK = { fixtureOrigin: null };
 var REAL_CAPACITY_BLOCK_FILTER = { fixtureOrigin: { equals: null } };
 var SAMPLE_STATEMENT = { lines: { some: { reservation: { fixtureOrigin: { not: null } } } } };
@@ -5461,6 +5525,85 @@ function calculateStayQuote(input) {
   };
 }
 
+// features/keystone/utils/stayBookingSnapshot.ts
+function stayTermsVersion(quoteSnapshot) {
+  const quoteNumber2 = quoteSnapshot?.quote?.quoteNumber || "unquoted";
+  const policy = quoteSnapshot?.cancellationPolicy || {};
+  return `${quoteNumber2}/${policy.id || "no-policy"}@${policy.version || "unversioned"}`;
+}
+function createStayBookingSnapshot(input) {
+  return {
+    version: 1,
+    capturedAt: (input.capturedAt ?? /* @__PURE__ */ new Date()).toISOString(),
+    listing: structuredClone(input.listing),
+    guestParty: structuredClone(input.guestParty),
+    cancellationPolicy: structuredClone(input.cancellationPolicy),
+    quote: structuredClone(input.quote),
+    ...input.consent ? { consent: structuredClone(input.consent) } : {},
+    ...input.operatorBooking ? { operatorBooking: { ...input.operatorBooking } } : {},
+    ...input.conversion ? { conversion: { ...input.conversion } } : {}
+  };
+}
+function feeLineType(feeType) {
+  switch (feeType) {
+    case "cleaning":
+      return "cleaning_fee";
+    case "pet":
+      return "pet_fee";
+    case "extra_guest":
+      return "guest_fee";
+    default:
+      return "service_fee";
+  }
+}
+function keyPart(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "line";
+}
+function createReservationLineItemsFromQuote(reservationId, quote) {
+  const nightLines = quote.nights.map((night) => ({
+    snapshotKey: `${reservationId}:night:${night.date}`,
+    lineType: "night",
+    description: `${night.source} \xB7 ${night.date}`,
+    serviceDate: night.date,
+    quantity: 1,
+    unitAmountCents: night.amountCents,
+    totalAmountCents: night.amountCents,
+    currencyCode: quote.currencyCode,
+    metadataSnapshot: { pricingSource: night.source }
+  }));
+  const feeLines = quote.fees.map((fee, index) => ({
+    snapshotKey: `${reservationId}:fee:${index + 1}:${keyPart(fee.name)}`,
+    lineType: feeLineType(fee.feeType),
+    description: fee.name,
+    quantity: 1,
+    unitAmountCents: fee.amountCents,
+    totalAmountCents: fee.amountCents,
+    currencyCode: quote.currencyCode,
+    metadataSnapshot: { feeType: fee.feeType ?? "service", taxable: fee.taxable ?? true }
+  }));
+  const taxLines = quote.taxes.map((tax, index) => ({
+    snapshotKey: `${reservationId}:tax:${index + 1}:${keyPart(tax.name)}`,
+    lineType: "tax",
+    description: tax.name,
+    quantity: 1,
+    unitAmountCents: tax.amountCents,
+    totalAmountCents: tax.amountCents,
+    currencyCode: quote.currencyCode,
+    metadataSnapshot: { rateBasisPoints: tax.rateBasisPoints }
+  }));
+  const depositLines = quote.securityDepositCents > 0 ? [{
+    snapshotKey: `${reservationId}:security-deposit`,
+    lineType: "security_deposit",
+    description: "Refundable security deposit",
+    quantity: 1,
+    unitAmountCents: quote.securityDepositCents,
+    totalAmountCents: quote.securityDepositCents,
+    currencyCode: quote.currencyCode,
+    metadataSnapshot: { refundable: true, includedInTotal: false }
+  }] : [];
+  return [...nightLines, ...feeLines, ...taxLines, ...depositLines];
+}
+
 // features/keystone/mutations/amendConfirmedStay.ts
 var settledPaymentStatuses3 = ["succeeded", "partially_refunded", "refunded"];
 var pendingMoneyStatuses = ["pending", "processing"];
@@ -5735,8 +5878,7 @@ async function amendConfirmedStayOperation(_root, input, context, testHooks = {}
           amountPaidCents: true,
           bookingSnapshot: true,
           tripTokenExpiresAt: true,
-          tripTokenRevokedAt: true,
-          testMode: true
+          tripTokenRevokedAt: true
         }
       }),
       tx.listing.findUnique({ where: { id: listingId }, select: { id: true, hostOrganizationId: true, accommodationUnitId: true } }),
@@ -5745,7 +5887,6 @@ async function amendConfirmedStayOperation(_root, input, context, testHooks = {}
     if (!current2 || current2.hostOrganizationId !== hostOrganizationId || current2.listingId !== listingId || current2.accommodationUnitId !== accommodationUnitId || current2.checkInDate !== args.expectedCheckInDate || current2.checkOutDate !== args.expectedCheckOutDate || current2.status !== "confirmed") {
       throw new Error("Reservation allocation or dates changed; reload the stay before submitting an amendment.");
     }
-    if (current2.testMode) throw new Error("This is a test booking: it holds no dates, so it can\u2019t be amended. Cancel it and make a new test booking.");
     if (!listing || listing.hostOrganizationId !== hostOrganizationId || !unit || unit.hostOrganizationId !== hostOrganizationId || unit.status !== "available") {
       throw new Error("The reservation listing and accommodation unit are no longer a valid available allocation.");
     }
@@ -5825,8 +5966,7 @@ async function amendConfirmedStayOperation(_root, input, context, testHooks = {}
     const reconciliation = reconcileReservationPaymentEvidence({
       payments,
       refunds: refundEvidence,
-      currencyCode: current2.currencyCode,
-      testMode: current2.testMode === true
+      currencyCode: current2.currencyCode
     });
     const { netPaidCents, hasRefunds } = reconciliation;
     if (netPaidCents !== amountsBefore.amountPaidCents) {
@@ -5955,6 +6095,11 @@ async function amendConfirmedStayOperation(_root, input, context, testHooks = {}
         tripTokenExpiresAt
       }
     });
+    const amendedLines = createReservationLineItemsFromQuote(`${current2.id}:${amendment.id}`, pricingQuote);
+    await tx.reservationLineItem.deleteMany({ where: { reservationId: current2.id } });
+    if (amendedLines.length) {
+      await tx.reservationLineItem.createMany({ data: amendedLines.map((line) => ({ ...line, hostOrganizationId, reservationId: current2.id })) });
+    }
     const movedBlock = await tx.calendarBlock.updateMany({
       where: {
         id: capacityBlocks[0].id,
@@ -6413,8 +6558,83 @@ async function listingAvailabilityCalendar(prisma, listing) {
   return { listingId: listing.id, checksum: iCalendarChecksum(calendarText), eventCount: events.length, calendarText };
 }
 
+// features/keystone/mutations/refreshCalendarSubscriptions.ts
+var MAX_SUBSCRIPTIONS_PER_REFRESH = 25;
+var MAX_SUBSCRIPTIONS_PER_PAGE_LOAD = 3;
+async function runCalendarSubscriptionCycle(prisma, deps = {}) {
+  const fetchCalendar = deps.fetchCalendar ?? ((url) => fetchSubscribedCalendar(url));
+  const now = deps.now ?? (() => /* @__PURE__ */ new Date());
+  const force = deps.force === true;
+  const dueBefore = new Date(now().getTime() - CALENDAR_SUBSCRIPTION_INTERVAL_MS + 6e4);
+  const mappings = await prisma.channelListing.findMany({
+    where: {
+      externalUrl: { startsWith: "https://" },
+      listingId: { not: null },
+      hostOrganizationId: { not: null },
+      ...force ? {} : { OR: [{ lastSyncedAt: null }, { lastSyncedAt: { lt: dueBefore } }] }
+    },
+    orderBy: [{ lastSyncedAt: { sort: "asc", nulls: "first" } }, { id: "asc" }],
+    take: Math.min(deps.limit ?? MAX_SUBSCRIPTIONS_PER_REFRESH, MAX_SUBSCRIPTIONS_PER_REFRESH),
+    select: {
+      id: true,
+      status: true,
+      externalUrl: true,
+      listingId: true,
+      hostOrganizationId: true,
+      lastImportIssue: true,
+      channelConnection: { select: { id: true, provider: true, connectionType: true, status: true, syncAvailability: true, hostOrganizationId: true } }
+    }
+  });
+  const results = [];
+  for (const mapping of mappings) {
+    const connection = mapping.channelConnection;
+    if (!connection || connection.hostOrganizationId !== mapping.hostOrganizationId) continue;
+    if (deps.canRefreshHost && !await deps.canRefreshHost(mapping.hostOrganizationId)) continue;
+    if (calendarImportConnectionBlocker(connection) || calendarImportMappingBlocker(mapping)) continue;
+    const lastAttempt = mapping.lastImportIssue?.subscriptionAttemptAt;
+    if (!force && lastAttempt && new Date(lastAttempt).getTime() > dueBefore.getTime()) continue;
+    const recentJob = force ? null : await prisma.dataExchangeJob.findFirst({ where: { channelConnectionId: connection.id, listingId: mapping.listingId, direction: "import", createdAt: { gt: dueBefore } }, select: { id: true } });
+    if (recentJob) continue;
+    try {
+      const calendarText = await fetchCalendar(mapping.externalUrl);
+      const job = await applyListingCalendarImport(prisma, {
+        hostOrganizationId: mapping.hostOrganizationId,
+        connectionId: connection.id,
+        listingId: mapping.listingId,
+        calendarText,
+        sourceLabel: `Subscribed calendar \xB7 ${new URL(mapping.externalUrl).hostname}`,
+        fullSnapshot: true
+      });
+      if (job?.status === "succeeded") await prisma.channelListing.update({ where: { id: mapping.id }, data: { lastSyncedAt: now() } });
+      results.push({ mappingId: mapping.id, status: job?.status || "unknown" });
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 300) : "Calendar link could not be read.";
+      await prisma.channelListing.update({
+        where: { id: mapping.id },
+        data: { lastImportIssue: { open: true, subscription: true, error: message, subscriptionAttemptAt: now().toISOString(), listingId: mapping.listingId, at: now().toISOString() } }
+      }).catch(() => {
+      });
+      results.push({ mappingId: mapping.id, status: "failed", error: message });
+    }
+  }
+  return results;
+}
+async function refreshCalendarSubscriptions(_root, args, context) {
+  const verdicts = /* @__PURE__ */ new Map();
+  const canRefreshHost = async (hostOrganizationId) => {
+    if (!verdicts.has(hostOrganizationId)) {
+      verdicts.set(hostOrganizationId, await assertHostOrganizationAccess({ context, hostOrganizationId, permission: "canManageChannels" }).then(() => true, () => false));
+    }
+    return verdicts.get(hostOrganizationId);
+  };
+  const force = args.force === true;
+  const limit = force ? MAX_SUBSCRIPTIONS_PER_REFRESH : MAX_SUBSCRIPTIONS_PER_PAGE_LOAD;
+  const results = await runCalendarSubscriptionCycle(context.sudo().prisma, { force, limit, canRefreshHost });
+  return { checked: results.length, failed: results.filter((result) => result.status === "failed").length };
+}
+
 // features/keystone/mutations/createStayReservation.ts
-var import_node_crypto12 = __toESM(require("node:crypto"));
+var import_node_crypto13 = __toESM(require("node:crypto"));
 var import_node_util = require("node:util");
 
 // features/keystone/utils/publicTokenAccess.ts
@@ -6456,6 +6676,9 @@ async function resolvePublicTokenRecord({
   return record5;
 }
 
+// features/keystone/utils/stayLinkTokens.ts
+var import_node_crypto10 = __toESM(require("node:crypto"));
+
 // features/keystone/lib/runtimeSecrets.ts
 var DEVELOPMENT_SESSION_SECRET = "openfront-local-development-session-secret-only";
 function resolvePostgresDatabaseUrl(environment = process.env) {
@@ -6487,8 +6710,16 @@ function resolveSessionSecret(environment = process.env) {
   return DEVELOPMENT_SESSION_SECRET;
 }
 
+// features/keystone/utils/stayLinkTokens.ts
+function stayTripToken(reservationId) {
+  return import_node_crypto10.default.createHmac("sha256", resolveSessionSecret()).update(`stay-link:trip:${reservationId}`).digest("hex").slice(0, 48);
+}
+function stayAgreementToken(agreementId) {
+  return import_node_crypto10.default.createHmac("sha256", resolveSessionSecret()).update(`stay-link:agreement:${agreementId}`).digest("hex").slice(0, 48);
+}
+
 // features/keystone/utils/reservationTaskAutomation.ts
-var import_node_crypto10 = __toESM(require("node:crypto"));
+var import_node_crypto11 = __toESM(require("node:crypto"));
 var triggersForTransition = {
   confirm: ["reservation_confirmed", "before_check_in"],
   complete: ["after_check_out"],
@@ -6547,7 +6778,7 @@ async function upsertRuleTask(tx, input) {
     where: { idempotencyKey },
     update: {},
     create: {
-      id: import_node_crypto10.default.randomUUID(),
+      id: import_node_crypto11.default.randomUUID(),
       hostOrganizationId: reservation.hostOrganizationId,
       propertyId: listing.propertyId,
       listingId: listing.id,
@@ -6570,7 +6801,7 @@ async function upsertRuleTask(tx, input) {
 }
 async function createReservationTasksForTransition(tx, reservation, transition) {
   const triggers = triggersForTransition[transition];
-  if (!triggers || reservation.testMode === true || reservation.fixtureOrigin) return [];
+  if (!triggers || reservation.fixtureOrigin) return [];
   const listing = await serviceListing(tx, reservation);
   if (!listing?.propertyId) return [];
   const rules2 = await tx.taskRule.findMany({
@@ -6641,85 +6872,6 @@ function afterRuleIdBefore(rules2, ruleId, afterRuleId) {
   return index > 0 ? rules2[index - 1].id : afterRuleId;
 }
 
-// features/keystone/utils/stayBookingSnapshot.ts
-function stayTermsVersion(quoteSnapshot) {
-  const quoteNumber2 = quoteSnapshot?.quote?.quoteNumber || "unquoted";
-  const policy = quoteSnapshot?.cancellationPolicy || {};
-  return `${quoteNumber2}/${policy.id || "no-policy"}@${policy.version || "unversioned"}`;
-}
-function createStayBookingSnapshot(input) {
-  return {
-    version: 1,
-    capturedAt: (input.capturedAt ?? /* @__PURE__ */ new Date()).toISOString(),
-    listing: structuredClone(input.listing),
-    guestParty: structuredClone(input.guestParty),
-    cancellationPolicy: structuredClone(input.cancellationPolicy),
-    quote: structuredClone(input.quote),
-    ...input.consent ? { consent: structuredClone(input.consent) } : {},
-    ...input.conversion ? { conversion: { ...input.conversion } } : {},
-    ...input.simulation ? { simulation: { ...input.simulation } } : {}
-  };
-}
-function feeLineType(feeType) {
-  switch (feeType) {
-    case "cleaning":
-      return "cleaning_fee";
-    case "pet":
-      return "pet_fee";
-    case "extra_guest":
-      return "guest_fee";
-    default:
-      return "service_fee";
-  }
-}
-function keyPart(value) {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "line";
-}
-function createReservationLineItemsFromQuote(reservationId, quote) {
-  const nightLines = quote.nights.map((night) => ({
-    snapshotKey: `${reservationId}:night:${night.date}`,
-    lineType: "night",
-    description: `${night.source} \xB7 ${night.date}`,
-    serviceDate: night.date,
-    quantity: 1,
-    unitAmountCents: night.amountCents,
-    totalAmountCents: night.amountCents,
-    currencyCode: quote.currencyCode,
-    metadataSnapshot: { pricingSource: night.source }
-  }));
-  const feeLines = quote.fees.map((fee, index) => ({
-    snapshotKey: `${reservationId}:fee:${index + 1}:${keyPart(fee.name)}`,
-    lineType: feeLineType(fee.feeType),
-    description: fee.name,
-    quantity: 1,
-    unitAmountCents: fee.amountCents,
-    totalAmountCents: fee.amountCents,
-    currencyCode: quote.currencyCode,
-    metadataSnapshot: { feeType: fee.feeType ?? "service", taxable: fee.taxable ?? true }
-  }));
-  const taxLines = quote.taxes.map((tax, index) => ({
-    snapshotKey: `${reservationId}:tax:${index + 1}:${keyPart(tax.name)}`,
-    lineType: "tax",
-    description: tax.name,
-    quantity: 1,
-    unitAmountCents: tax.amountCents,
-    totalAmountCents: tax.amountCents,
-    currencyCode: quote.currencyCode,
-    metadataSnapshot: { rateBasisPoints: tax.rateBasisPoints }
-  }));
-  const depositLines = quote.securityDepositCents > 0 ? [{
-    snapshotKey: `${reservationId}:security-deposit`,
-    lineType: "security_deposit",
-    description: "Refundable security deposit",
-    quantity: 1,
-    unitAmountCents: quote.securityDepositCents,
-    totalAmountCents: quote.securityDepositCents,
-    currencyCode: quote.currencyCode,
-    metadataSnapshot: { refundable: true, includedInTotal: false }
-  }] : [];
-  return [...nightLines, ...feeLines, ...taxLines, ...depositLines];
-}
-
 // features/keystone/utils/unverifiedBookingGuest.ts
 async function createIsolatedUnverifiedBookingGuest(tx, contact) {
   return tx.guestProfile.create({
@@ -6728,15 +6880,15 @@ async function createIsolatedUnverifiedBookingGuest(tx, contact) {
 }
 
 // features/keystone/utils/stayQuoteAccess.ts
-var import_node_crypto11 = __toESM(require("node:crypto"));
+var import_node_crypto12 = __toESM(require("node:crypto"));
 var TOKEN_BYTES2 = 24;
 var QUOTE_LIFETIME_MINUTES = 30;
 var TOKEN_PATTERN = /^[a-f0-9]{48}$/;
 function createStayQuoteToken() {
-  return import_node_crypto11.default.randomBytes(TOKEN_BYTES2).toString("hex");
+  return import_node_crypto12.default.randomBytes(TOKEN_BYTES2).toString("hex");
 }
 function hashStayQuoteToken(token) {
-  return import_node_crypto11.default.createHash("sha256").update(token).digest("hex");
+  return import_node_crypto12.default.createHash("sha256").update(token).digest("hex");
 }
 function stayQuoteExpiry(issuedAt = /* @__PURE__ */ new Date()) {
   return new Date(issuedAt.getTime() + QUOTE_LIFETIME_MINUTES * 60 * 1e3);
@@ -6808,7 +6960,6 @@ function assertStayListingMatchesSnapshot(currentListing, issuedListing) {
 var STOREFRONT_PAUSED_MESSAGE = "New bookings are paused on this storefront. Existing trips are still available.";
 var settingsSelect = {
   isPublished: true,
-  allowTestBookings: true,
   termsUrl: true,
   termsVersion: true,
   privacyPolicyUrl: true,
@@ -6823,7 +6974,6 @@ function storefrontSalesFrom(settings) {
   const open = settings?.isPublished === true;
   return {
     open,
-    allowTestBookings: open && settings?.allowTestBookings === true,
     termsOfUse: legalDocument(settings?.termsUrl, settings?.termsVersion),
     privacyPolicy: legalDocument(settings?.privacyPolicyUrl, settings?.privacyPolicyVersion)
   };
@@ -6842,11 +6992,8 @@ var RECEIPT_RECOVERY_MS = 24 * 60 * 60 * 1e3;
 var CONVERSION_VERSION = 2;
 var CheckoutReplayError = class extends Error {
 };
-function derivedOwnershipToken(kind, receiptKey, quoteTokenHash) {
-  return import_node_crypto12.default.createHmac("sha256", resolveSessionSecret()).update(`stay-receipt:${kind}:${quoteTokenHash}:${receiptKey}`).digest("hex").slice(0, 48);
-}
 function receiptKeyHash(receiptKey) {
-  return import_node_crypto12.default.createHash("sha256").update(`stay-receipt-key:${receiptKey}`).digest("hex");
+  return import_node_crypto13.default.createHash("sha256").update(`stay-receipt-key:${receiptKey}`).digest("hex");
 }
 function reservationResult(reservation, tripToken, agreementToken, recovered = false) {
   return {
@@ -6861,12 +7008,11 @@ function reservationResult(reservation, tripToken, agreementToken, recovered = f
     listing: reservation.listing,
     tripToken,
     agreementToken,
-    recovered,
-    testMode: reservation.testMode === true
+    recovered
   };
 }
 function requestFingerprint(input) {
-  return import_node_crypto12.default.createHash("sha256").update(JSON.stringify(input)).digest("hex");
+  return import_node_crypto13.default.createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 async function recoverConvertedCheckout(context, quoteTokenHash, receiptKey, expected) {
   const quote = await context.prisma.stayQuote.findUnique({ where: { tokenHash: quoteTokenHash }, select: { id: true, status: true, consumedAt: true } });
@@ -6883,9 +7029,9 @@ async function recoverConvertedCheckout(context, quoteTokenHash, receiptKey, exp
   if (expected.fingerprint && conversion.requestFingerprint !== expected.fingerprint) {
     throw new CheckoutReplayError("This checkout was already submitted with different details. Use Find my trip with your confirmation code and email.");
   }
-  const tripToken = derivedOwnershipToken("trip", receiptKey, quoteTokenHash);
+  const tripToken = stayTripToken(reservation.id);
   if (reservation.tripTokenHash !== hashPublicOwnershipToken(tripToken) || !isPublicOwnershipTokenActive({ tokenExpiresAt: reservation.tripTokenExpiresAt, tokenRevokedAt: reservation.tripTokenRevokedAt })) return null;
-  const agreementToken = derivedOwnershipToken("agreement", receiptKey, quoteTokenHash);
+  const agreementToken = reservation.agreementId ? stayAgreementToken(reservation.agreementId) : "";
   const agreement = reservation.agreementId ? await context.prisma.stayAgreement.findUnique({ where: { id: reservation.agreementId }, select: { signingTokenHash: true, signingTokenExpiresAt: true, signingTokenRevokedAt: true } }) : null;
   const agreementLive = Boolean(agreement && agreement.signingTokenHash === hashPublicOwnershipToken(agreementToken) && isPublicOwnershipTokenActive({ tokenExpiresAt: agreement.signingTokenExpiresAt, tokenRevokedAt: agreement.signingTokenRevokedAt }));
   return reservationResult(reservation, tripToken, agreementLive ? agreementToken : null, true);
@@ -6907,7 +7053,7 @@ async function recoverStayCheckout(_root, args, context) {
   }
 }
 function confirmationCode() {
-  return `STAY-${Date.now().toString(36).toUpperCase()}-${import_node_crypto12.default.randomUUID().slice(0, 6).toUpperCase()}`;
+  return `STAY-${Date.now().toString(36).toUpperCase()}-${import_node_crypto13.default.randomUUID().slice(0, 6).toUpperCase()}`;
 }
 function tripTokenExpiry(checkOutDate) {
   const checkout = /* @__PURE__ */ new Date(`${checkOutDate}T00:00:00.000Z`);
@@ -6943,7 +7089,7 @@ async function withSerializableRetry(operation, attempts = 3) {
   }
   throw lastError;
 }
-async function createStayReservation(_root, args, context) {
+async function createStayReservation(_root, args, context, _info, operator) {
   const guestName = cleanRequired(args.guestName, "Guest name");
   const guestEmail = cleanRequired(args.guestEmail, "Guest email").toLowerCase();
   const guestPhone = args.guestPhone?.trim() || "";
@@ -6953,7 +7099,7 @@ async function createStayReservation(_root, args, context) {
   if (guestPhone.length > 64) throw new Error("Guest phone is too long.");
   if (guestNotes.length > 2e3) throw new Error("Arrival notes are too long.");
   const acceptedTermsVersion = typeof args.acceptedTermsVersion === "string" ? args.acceptedTermsVersion.trim() : "";
-  if (!acceptedTermsVersion) throw new Error("Review and accept the stay terms before reserving.");
+  if (!acceptedTermsVersion && !operator) throw new Error("Review and accept the stay terms before reserving.");
   const acceptedStoreTermsVersion = typeof args.acceptedStoreTermsVersion === "string" ? args.acceptedStoreTermsVersion.trim().slice(0, 60) : "";
   const privacyNoticeVersion = typeof args.privacyNoticeVersion === "string" ? args.privacyNoticeVersion.trim().slice(0, 60) : "";
   const receiptKey = validReceiptKey(args.receiptKey);
@@ -7013,12 +7159,12 @@ async function createStayReservation(_root, args, context) {
     originalRatePlanSnapshot?.maximumStay ?? originalListingSnapshot?.maximumStay
   );
   assertStayArrivalAllowed(quote.checkInDate, listingArrivalContext(originalListingSnapshot, originalRatePlanSnapshot));
-  const tripToken = receiptKey ? derivedOwnershipToken("trip", receiptKey, tokenHash) : createPublicOwnershipToken();
-  const agreementToken = receiptKey ? derivedOwnershipToken("agreement", receiptKey, tokenHash) : createPublicOwnershipToken();
   const code = confirmationCode();
-  const reservationId = import_node_crypto12.default.randomUUID();
-  const agreementId = import_node_crypto12.default.randomUUID();
-  const depositId = quote.securityDepositCents > 0 ? import_node_crypto12.default.randomUUID() : null;
+  const reservationId = import_node_crypto13.default.randomUUID();
+  const agreementId = import_node_crypto13.default.randomUUID();
+  const tripToken = stayTripToken(reservationId);
+  const agreementToken = stayAgreementToken(agreementId);
+  const depositId = quote.securityDepositCents > 0 ? import_node_crypto13.default.randomUUID() : null;
   const now = /* @__PURE__ */ new Date();
   let reservation;
   try {
@@ -7045,7 +7191,7 @@ async function createStayReservation(_root, args, context) {
       if (!lockedQuote || lockedQuote.tokenHash !== tokenHash || lockedQuote.status !== "active" || lockedQuote.consumedAt || lockedQuote.expiresAt.getTime() <= now.getTime() || lockedQuote.listingId !== listingId || lockedQuote.hostOrganizationId !== quote.hostOrganization.id || !(0, import_node_util.isDeepStrictEqual)(lockedQuote.quoteSnapshot, quote.quoteSnapshot)) throw activeQuoteError();
       const { listing: lockedListingSnapshot } = assertStayQuoteMatchesSnapshot(lockedQuote);
       assertStayListingMatchesSnapshot(lockedListing, lockedListingSnapshot);
-      if (acceptedTermsVersion !== stayTermsVersion(lockedQuote.quoteSnapshot)) {
+      if (!operator && acceptedTermsVersion !== stayTermsVersion(lockedQuote.quoteSnapshot)) {
         throw new Error("The stay terms changed. Review them again before reserving.");
       }
       const sales = await readStorefrontSales(tx, { lock: true });
@@ -7060,15 +7206,15 @@ async function createStayReservation(_root, args, context) {
       ]);
       const sellability = listingSellabilityProblem({ status: lockedListing.status, hostOrganization: currentHost, property: currentProperty, accommodationUnit: currentUnit });
       if (sellability) throw new Error(sellability);
-      if (sales.termsOfUse && acceptedStoreTermsVersion !== sales.termsOfUse.version) {
+      if (!operator && sales.termsOfUse && acceptedStoreTermsVersion !== sales.termsOfUse.version) {
         throw new Error("The store\u2019s terms of use changed. Review them again before reserving.");
       }
-      if (sales.privacyPolicy && privacyNoticeVersion !== sales.privacyPolicy.version) {
+      if (!operator && sales.privacyPolicy && privacyNoticeVersion !== sales.privacyPolicy.version) {
         throw new Error("The store\u2019s privacy policy changed. Review it again before reserving.");
       }
-      const bookedBy = sessionUserId ? await tx.user.findUnique({ where: { id: sessionUserId }, select: { id: true, isActive: true } }) : null;
+      const bookedBy = sessionUserId && !operator ? await tx.user.findUnique({ where: { id: sessionUserId }, select: { id: true, isActive: true } }) : null;
       const bookedById = bookedBy?.isActive === true ? bookedBy.id : null;
-      const instant = lockedListing.bookingMode === "instant" && lockedListing.instantBook === true;
+      const instant = Boolean(operator) || lockedListing.bookingMode === "instant" && lockedListing.instantBook === true;
       const hostOrganizationId = lockedQuote.hostOrganizationId;
       const accommodationUnitId = lockedListing.accommodationUnitId;
       const checkInDate = lockedQuote.checkInDate;
@@ -7111,7 +7257,10 @@ async function createStayReservation(_root, args, context) {
         cancellationPolicy: lockedQuoteSnapshot.cancellationPolicy,
         quote: lockedQuoteSnapshot.quote,
         capturedAt: now,
-        consent: {
+        ...operator ? {
+          operatorBooking: { userId: operator.userId, at: now.toISOString(), statement: "Booked by staff for the guest. The guest accepts the stay terms by signing the agreement." }
+        } : {},
+        consent: operator ? void 0 : {
           termsVersion: acceptedTermsVersion,
           acceptedAt: now.toISOString(),
           acceptedBy: { kind: "guest", email: guestEmail, userId: bookedById },
@@ -7148,10 +7297,8 @@ async function createStayReservation(_root, args, context) {
           tripTokenExpiresAt: tripTokenExpiry(checkOutDate),
           status: instant ? "confirmed" : "pending",
           paymentStatus: "unpaid",
-          // Public bookings are always real.
-          testMode: false,
           ...bookedById ? { bookedById } : {},
-          source: "direct",
+          source: operator ? "operator" : "direct",
           checkInDate,
           checkOutDate,
           currencyCode: lockedQuote.currencyCode,
@@ -7196,8 +7343,8 @@ async function createStayReservation(_root, args, context) {
             endDate: checkOutDate,
             reason: "reservation",
             status: "active",
-            source: "direct",
-            notes: `Direct booking ${code}`
+            source: operator ? "operator" : "direct",
+            notes: operator ? `Staff booking ${code}` : `Direct booking ${code}`
           }
         });
         if (!createdBlock?.id) throw retryableTransactionError("Calendar capacity transaction did not commit.");
@@ -7210,7 +7357,8 @@ async function createStayReservation(_root, args, context) {
           cancellationPolicyId: lockedQuoteSnapshot.cancellationPolicy?.id || null,
           agreementNumber: `AGR-${code}`,
           signingTokenHash: hashPublicOwnershipToken(agreementToken),
-          signingTokenExpiresAt: publicTokenExpiry(),
+          // The signing link lives as long as the trip link, so a guest who books far ahead can still sign.
+          signingTokenExpiresAt: tripTokenExpiry(checkOutDate),
           status: "sent",
           title: `Stay terms for ${lockedQuoteSnapshot.listing.title}`,
           signerEmail: guestEmail,
@@ -7286,7 +7434,7 @@ async function cancelStayQuote(_root, args, context) {
 }
 
 // features/keystone/mutations/initiateStayPayment.ts
-var import_node_crypto13 = __toESM(require("node:crypto"));
+var import_node_crypto14 = __toESM(require("node:crypto"));
 async function initiateStayPayment(_root, args, context) {
   const reservation = await context.query.Reservation.findOne({
     where: { id: args.reservationId },
@@ -7312,13 +7460,12 @@ async function initiateStayPayment(_root, args, context) {
         amountPaidCents: true,
         currencyCode: true,
         guestId: true,
-        testMode: true,
         fixtureOrigin: true
       }
     });
     if (!locked?.hostOrganizationId || locked.hostOrganizationId !== reservation.hostOrganization.id) throw new Error("Reservation not found.");
     const idempotencyKey = manualPaymentOperationKey({ reservationId: locked.id, operationKey: String(args.operationKey || "") });
-    const fingerprint = import_node_crypto13.default.createHash("sha256").update(JSON.stringify({ reservationId: locked.id, providerCode, amountCents: args.amountCents ?? null })).digest("hex");
+    const fingerprint = import_node_crypto14.default.createHash("sha256").update(JSON.stringify({ reservationId: locked.id, providerCode, amountCents: args.amountCents ?? null })).digest("hex");
     const replay = await tx.payment.findUnique({ where: { idempotencyKey } });
     if (replay) {
       const recorded = replay.data && typeof replay.data === "object" ? replay.data.requestFingerprint : void 0;
@@ -7327,8 +7474,7 @@ async function initiateStayPayment(_root, args, context) {
       }
       return replay;
     }
-    if (locked.testMode) throw new Error("This is a test booking. Real payments can\u2019t be recorded against it.");
-    if (locked.fixtureOrigin) throw new Error("This is a setup sample stay. Real payments can\u2019t be recorded against it; book the guest as a real stay.");
+    if (locked.fixtureOrigin) throw new Error("This stay came with the store setup, so payments can\u2019t be recorded against it. Book the guest from New reservation.");
     if (!["pending", "confirmed", "in_stay", "completed"].includes(locked.status || "")) {
       throw new Error("Manual payment cannot be initiated for a cancelled or no-show reservation.");
     }
@@ -7342,7 +7488,7 @@ async function initiateStayPayment(_root, args, context) {
         select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true }
       })
     ]);
-    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode || "USD", testMode: locked.testMode === true });
+    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode || "USD" });
     if (reconciliation.openRefundCents > 0) throw new Error("Resolve open refund liabilities before initiating another payment.");
     const outstanding = unreservedReservationBalance({
       totalAmountCents: locked.totalAmountCents || 0,
@@ -7401,7 +7547,7 @@ async function initiateStayPayment(_root, args, context) {
 }
 
 // features/keystone/utils/paymentAttemptClaim.ts
-var import_node_crypto14 = __toESM(require("node:crypto"));
+var import_node_crypto15 = __toESM(require("node:crypto"));
 var LEASE_MS = 9e4;
 var PaymentAttemptBusy = class extends Error {
   constructor() {
@@ -7413,7 +7559,7 @@ function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 function providerLineage(provider) {
-  return { providerId: provider.id, code: provider.code, mode: "test", credentialVersion: provider.code === STRIPE_PROVIDER_CODE ? stripeCredentialVersion() : null };
+  return { providerId: provider.id, code: provider.code, mode: "card", credentialVersion: provider.code === STRIPE_PROVIDER_CODE ? stripeCredentialVersion() : null };
 }
 function assertLineageCurrent(payment) {
   const lineage = record(record(payment.data).lineage);
@@ -7443,7 +7589,7 @@ async function claimAttempt(tx, paymentId, purpose, actorUserId) {
   const data = record(current2.data);
   const execution = record(data.execution);
   if (execution.token && Date.parse(execution.leaseUntil) > Date.now()) throw new PaymentAttemptBusy();
-  const claim = { paymentId, token: import_node_crypto14.default.randomUUID(), epoch: Number(execution.epoch || 0) + 1 };
+  const claim = { paymentId, token: import_node_crypto15.default.randomUUID(), epoch: Number(execution.epoch || 0) + 1 };
   await tx.payment.update({
     where: { id: paymentId },
     data: { data: { ...data, execution: { epoch: claim.epoch, token: claim.token, leaseUntil: new Date(Date.now() + LEASE_MS).toISOString(), purpose, actorUserId: actorUserId || null } } }
@@ -7557,7 +7703,7 @@ async function reconcileProviderAttempt(prisma, paymentId, { reason, actorUserId
         paymentId: current2.id,
         expectedAmountCents: Number(result.data?.amountCents),
         expectedCurrencyCode: String(result.data?.currencyCode),
-        evidence: { kind: "host_reconciliation", providerPaymentId: result.providerPaymentId, livemode: false, actorUserId: actorUserId || null },
+        evidence: { kind: "host_reconciliation", providerPaymentId: result.providerPaymentId, livemode: result.data?.livemode === true, actorUserId: actorUserId || null },
         processedAt: /* @__PURE__ */ new Date(),
         ...actorUserId ? { processedByUserId: actorUserId } : {}
       });
@@ -7612,7 +7758,7 @@ async function lockedReservation(tx, tripToken, id2) {
 }
 function assertProviderIdentity(payment, result) {
   const data = result.data;
-  if (result.providerPaymentId !== payment.providerPaymentId || data?.livemode !== false || data?.source !== "openfront-rental" || data?.reservationId !== payment.reservationId || data?.paymentId !== payment.id || data?.idempotencyKey !== payment.idempotencyKey) {
+  if (result.providerPaymentId !== payment.providerPaymentId || typeof data?.livemode !== "boolean" || data?.source !== "openfront-rental" || data?.reservationId !== payment.reservationId || data?.paymentId !== payment.id || data?.idempotencyKey !== payment.idempotencyKey) {
     throw new Error("Card payment identity does not match this reservation.");
   }
 }
@@ -7640,17 +7786,17 @@ async function reserveAttempt(context, tripToken, reservationId) {
       tx.payment.findMany({ where: { reservationId: locked.id } }),
       tx.refund.findMany({ where: { reservationId: locked.id } })
     ]);
-    const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+    const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
     if (evidence.openRefundCents > 0) throw new Error("Contact your host about the outstanding refund before paying again.");
     if (evidence.netPaidCents >= locked.totalAmountCents) return null;
-    const existing = payments.find((p) => p.provider === STRIPE_PROVIDER_CODE && ["pending", "processing"].includes(p.status));
+    const existing = payments.find((p2) => p2.provider === STRIPE_PROVIDER_CODE && ["pending", "processing"].includes(p2.status));
     if (existing) {
       const stale = existing.amountCents !== locked.totalAmountCents - evidence.netPaidCents || existing.currencyCode !== locked.currencyCode;
       return { payment: existing, stale, claim: await claimAttempt(tx, existing.id, "guest_checkout") };
     }
     const amountCents = unreservedReservationBalance({ totalAmountCents: locked.totalAmountCents, netPaidCents: evidence.netPaidCents, pendingTenderCents: evidence.pendingTenderCents });
     if (amountCents <= 0 || evidence.pendingTenderCents > 0) throw new Error("Another payment is awaiting confirmation. Contact your host before paying again.");
-    const attemptNumber = payments.filter((p) => p.provider === STRIPE_PROVIDER_CODE).length + 1;
+    const attemptNumber = payments.filter((p2) => p2.provider === STRIPE_PROVIDER_CODE).length + 1;
     const idempotencyKey = `rental:stripe:${locked.id}:${locked.totalAmountCents}:${evidence.netPaidCents}:${locked.currencyCode}:${attemptNumber}`;
     const previous = await tx.payment.findUnique({ where: { idempotencyKey } });
     if (previous) throw new Error("This payment needs host review before another attempt.");
@@ -7671,7 +7817,7 @@ async function reserveAttempt(context, tripToken, reservationId) {
       providerPaymentId: `reserved:${idempotencyKey}`,
       idempotencyKey,
       // The provider configuration this attempt is made under, frozen (nonsecret).
-      data: { source: "openfront-rental", mode: locked.testMode === true ? "test" : "card", lineage: providerLineage(provider) }
+      data: { source: "openfront-rental", mode: "card", lineage: providerLineage(provider) }
     } });
     return { payment, stale: false, claim: await claimAttempt(tx, payment.id, "guest_checkout") };
   }, transactionOptions2);
@@ -7739,7 +7885,7 @@ async function startGuestStayPayment(_root, args, context) {
       if (!["pending", "processing"].includes(current2.status)) throw new Error("This card payment was closed. Refresh your trip to see the latest balance.");
       return claimCurrent && locked.status === "confirmed";
     }, transactionOptions2);
-    if (result.status === "captured") return { status: "verifying", paymentId: payment.id, mode: "test" };
+    if (result.status === "captured") return { status: "verifying", paymentId: payment.id, mode: "card" };
     if (!stillPayable) {
       await reconcileProviderAttempt(context.prisma, payment.id, { reason: "The stay changed before this card payment was made.", closing: true }).catch(() => null);
       throw new Error("This stay can no longer be paid by card. Refresh your trip to see its status.");
@@ -7752,7 +7898,7 @@ async function startGuestStayPayment(_root, args, context) {
       // The exact tender reserved for this attempt: the Pay button shows this, not a page-load balance.
       amountCents: payment.amountCents,
       currencyCode: payment.currencyCode,
-      mode: "test"
+      mode: "card"
     };
   }
   throw new Error("Card payment could not be prepared. Please try again.");
@@ -7774,18 +7920,18 @@ async function completeGuestStayPayment(_root, args, context) {
       paymentId: payment.id,
       expectedAmountCents: Number(result.data?.amountCents),
       expectedCurrencyCode: String(result.data?.currencyCode),
-      evidence: { kind: "stripe_return", providerPaymentId: payment.providerPaymentId, livemode: false },
+      evidence: { kind: "stripe_return", providerPaymentId: payment.providerPaymentId, livemode: result.data?.livemode === true },
       processedAt: /* @__PURE__ */ new Date()
     });
     const settled = await tx.reservation.findUnique({ where: { id: reservation.id }, select: { paymentStatus: true } });
     return settled?.paymentStatus;
   }, transactionOptions2);
-  return { status: paymentStatus === "paid" ? "paid" : "received", mode: "test" };
+  return { status: paymentStatus === "paid" ? "paid" : "received", mode: "card" };
 }
 
 // features/keystone/mutations/hostReporting.ts
-var import_node_crypto15 = __toESM(require("node:crypto"));
-var import_graphql = require("graphql");
+var import_node_crypto16 = __toESM(require("node:crypto"));
+var import_graphql2 = require("graphql");
 var DAY_MS4 = 864e5;
 var PAGE_SIZE = 1e3;
 var MAX_REPORT_NIGHTS = 366;
@@ -7797,7 +7943,7 @@ var settledPaymentStatuses4 = ["succeeded", "partially_refunded", "refunded"];
 var issuedStatementStatuses = ["approved", "sent", "paid"];
 var contextPermissions = ["canReadReports", "canManageReports", "canReadPayouts", "canManagePayouts"];
 function reportError(code, message) {
-  return new import_graphql.GraphQLError(message, { extensions: { code } });
+  return new import_graphql2.GraphQLError(message, { extensions: { code } });
 }
 function hostOrganizationScope(context, permission) {
   const session = context.session;
@@ -7882,7 +8028,6 @@ async function hostOperationsReport(_root, args, context) {
       select: {
         id: true,
         status: true,
-        testMode: true,
         fixtureOrigin: true,
         currencyCode: true,
         checkInDate: true,
@@ -7901,7 +8046,7 @@ async function hostOperationsReport(_root, args, context) {
       take
     }), reportLimits.reservations);
     if (!reservations.complete) incomplete.push("reservations");
-    const real = (reservation) => reservation.testMode !== true && !reservation.fixtureOrigin;
+    const real = (reservation) => !reservation.fixtureOrigin;
     const active = reservations.items.filter((reservation) => !excludedStayStatuses.includes(reservation.status) && real(reservation));
     const moneyStays = active;
     const sampleReservationCount = reservations.items.filter((reservation) => reservation.fixtureOrigin).length;
@@ -8044,7 +8189,7 @@ async function hostOperationsReport(_root, args, context) {
     });
     const succeededRefunds = await readSettledRows(tx.refund, {
       where: { hostOrganizationId, status: "succeeded", AND: [datedInRange] },
-      select: { amountCents: true, currencyCode: true, paymentId: true, payment: { select: { provider: true, data: true } }, reservation: { select: { testMode: true } } }
+      select: { amountCents: true, currencyCode: true, paymentId: true, payment: { select: { provider: true, data: true } } }
     });
     const groupSum = (rows) => {
       const sums = /* @__PURE__ */ new Map();
@@ -8052,8 +8197,7 @@ async function hostOperationsReport(_root, args, context) {
       return [...sums.entries()].map(([currencyCode, amountCents]) => ({ currencyCode, _sum: { amountCents } }));
     };
     const paymentGroups = groupSum(settledPayments.filter((payment) => isRealMoneyTender(tenderKind(payment))));
-    const refundGroups = groupSum(succeededRefunds.filter((refund) => refund.payment ? isRealMoneyTender(tenderKind(refund.payment)) : refund.reservation?.testMode !== true));
-    const testTenderPaymentCount = settledPayments.filter((payment) => tenderKind(payment) === "test").length;
+    const refundGroups = groupSum(succeededRefunds.filter((refund) => !refund.payment || isRealMoneyTender(tenderKind(refund.payment))));
     const notSamplePayout = { NOT: [{ reservation: { fixtureOrigin: { not: null } } }, { ownerStatement: SAMPLE_STATEMENT }] };
     const payoutGroups = await tx.payout.groupBy({
       by: ["currencyCode"],
@@ -8104,7 +8248,6 @@ async function hostOperationsReport(_root, args, context) {
     const statusGroups = await tx.reservation.groupBy({ by: ["status"], where: overlap, _count: { _all: true } });
     const sourceGroups = await tx.reservation.groupBy({ by: ["source"], where: overlap, _count: { _all: true } });
     const countsOf = (groups, field) => Object.fromEntries(groups.map((group) => [group[field] || "unknown", group._count?._all || 0]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
-    const testModeReservationCount = await tx.reservation.count({ where: { ...overlap, testMode: true } });
     const now = capturedAt instanceof Date ? capturedAt : new Date(capturedAt);
     const openTasks = { hostOrganizationId, status: { notIn: ["completed", "cancelled"] }, dueAt: { lt: endAt } };
     const openTaskCount = await tx.propertyTask.count({ where: openTasks });
@@ -8134,8 +8277,6 @@ async function hostOperationsReport(_root, args, context) {
       supply,
       money: money2,
       lodgingEstimatedReservationCount: stayAmountsComplete ? lodgingEstimatedReservationCount : null,
-      testModeReservationCount,
-      testTenderPaymentCount,
       sampleReservationCount,
       sampleStatementCount,
       reservationsByStatus: countsOf(statusGroups, "status"),
@@ -8171,7 +8312,7 @@ var archiveCollections = [
   {
     key: "reservations",
     delegate: "reservation",
-    select: fields("id listingId accommodationUnitId guestId agreementId securityDepositId confirmationCode status paymentStatus source testMode fixtureOrigin fixtureEvidence checkInDate checkOutDate scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt cancellationReason cancelledBy currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents bookingSnapshot guestNotes createdAt updatedAt"),
+    select: fields("id listingId accommodationUnitId guestId agreementId securityDepositId confirmationCode status paymentStatus source fixtureOrigin fixtureEvidence checkInDate checkOutDate scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt cancellationReason cancelledBy currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents bookingSnapshot guestNotes createdAt updatedAt"),
     sanitize: (row) => ({ ...row, bookingSnapshot: withoutPrivateAddress(row.bookingSnapshot) })
   },
   {
@@ -8344,7 +8485,7 @@ async function exportHostArchive(_root, args, context) {
     };
   }, { maxWait: 5e3, timeout: 6e4, isolationLevel: "RepeatableRead" });
   const serialized = JSON.stringify(archive);
-  const checksum = import_node_crypto15.default.createHash("sha256").update(serialized).digest("hex");
+  const checksum = import_node_crypto16.default.createHash("sha256").update(serialized).digest("hex");
   const idempotencyKey = `host-archive:${hostOrganizationId}:${checksum}`;
   const processedCount = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const job = await context.prisma.$transaction(async (tx) => {
@@ -8352,7 +8493,7 @@ async function exportHostArchive(_root, args, context) {
       where: { idempotencyKey },
       update: {},
       create: {
-        id: import_node_crypto15.default.randomUUID(),
+        id: import_node_crypto16.default.randomUUID(),
         hostOrganizationId,
         direction: "export",
         domain: "host_archive",
@@ -8384,11 +8525,11 @@ var hostReportingResolvers = {
 };
 
 // features/keystone/mutations/ownerStatements.ts
-var import_node_crypto17 = __toESM(require("node:crypto"));
-var import_graphql2 = require("graphql");
+var import_node_crypto18 = __toESM(require("node:crypto"));
+var import_graphql3 = require("graphql");
 
 // features/keystone/utils/ownerStatementAccounting.ts
-var import_node_crypto16 = __toESM(require("node:crypto"));
+var import_node_crypto17 = __toESM(require("node:crypto"));
 var recognizedStayStatuses = ["confirmed", "in_stay", "completed"];
 function dateOnly2(value, label) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) throw new Error(`${label} must be a date-only value.`);
@@ -8426,7 +8567,7 @@ function ownerStatementIdempotencyKey({
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("Statement revision must be a positive integer.");
   const parts = [ownerId.trim(), dateOnly2(periodStart, "Period start"), dateOnly2(periodEnd, "Period end"), currencyCode.trim().toUpperCase()];
   if (revision > 1) parts.push(`r${revision}`);
-  return `owner-statement:${import_node_crypto16.default.createHash("sha256").update(parts.join("|")).digest("hex")}`;
+  return `owner-statement:${import_node_crypto17.default.createHash("sha256").update(parts.join("|")).digest("hex")}`;
 }
 function stayOwnershipDate(reservation) {
   const lastNight = previousDay(dateOnly2(reservation.checkOutDate, "Check-out"));
@@ -8497,7 +8638,13 @@ function buildOwnerStatement({
     if (value && value.toUpperCase() !== currency) throw new Error(`${label} currency does not match the owner statement currency.`);
   };
   const exceptions = [];
-  const includedReservations = reservations.filter((reservation) => reservation.checkOutDate >= start && reservation.checkOutDate < end).filter((reservation) => recognizedStayStatuses.includes(reservation.status)).map((reservation) => ({ reservation, ownershipDate: stayOwnershipDate(reservation) })).map((item) => ({ ...item, assignment: assignmentFor(item.reservation.propertyId, item.ownershipDate) })).filter((item) => Boolean(item.assignment)).sort((a, b) => a.reservation.checkOutDate.localeCompare(b.reservation.checkOutDate) || a.reservation.id.localeCompare(b.reservation.id));
+  const unpaidStays = [];
+  const includedReservations = reservations.filter((reservation) => reservation.checkOutDate >= start && reservation.checkOutDate < end).filter((reservation) => recognizedStayStatuses.includes(reservation.status)).map((reservation) => ({ reservation, ownershipDate: stayOwnershipDate(reservation) })).map((item) => ({ ...item, assignment: assignmentFor(item.reservation.propertyId, item.ownershipDate) })).filter((item) => Boolean(item.assignment)).filter(({ reservation }) => {
+    const paid = reservation.amountPaidCents;
+    if (reservation.status !== "confirmed" || paid === void 0 || paid >= reservation.totalAmountCents) return true;
+    unpaidStays.push({ type: "unpaid_stay", reservationId: reservation.id, confirmationCode: reservation.confirmationCode, balanceCents: reservation.totalAmountCents - paid });
+    return false;
+  }).sort((a, b) => a.reservation.checkOutDate.localeCompare(b.reservation.checkOutDate) || a.reservation.id.localeCompare(b.reservation.id));
   for (const { reservation, assignment } of includedReservations) {
     assertCurrency(reservation.currencyCode, "Reservation");
     if (reservation.checkInDate && assignment.effectiveFrom && assignment.effectiveFrom > reservation.checkInDate) {
@@ -8669,7 +8816,7 @@ function buildOwnerStatement({
     reservationIds: includedReservations.map(({ reservation }) => reservation.id),
     refundIds: recognizedRefunds.map(({ refund }) => refund.id),
     payoutIds: paidPayouts.map((payout) => payout.id),
-    exceptions,
+    exceptions: [...exceptions, ...unpaidStays],
     /**
      * Owner policy this statement's amounts depend on but no owner has approved: allocation
      * across ownership changes or moved stays, and how a stay refund splits across revenue,
@@ -8692,7 +8839,7 @@ var MAX_OWNER_ASSIGNMENTS = 500;
 var liveStatementStatuses = ["draft", "approved", "sent", "paid"];
 var issuedStatementStatuses2 = ["approved", "sent", "paid"];
 function financeError(code, message) {
-  return new import_graphql2.GraphQLError(message, { extensions: { code } });
+  return new import_graphql3.GraphQLError(message, { extensions: { code } });
 }
 function calendarDate(value, label) {
   const text50 = String(value ?? "").trim();
@@ -8851,7 +8998,6 @@ async function generateOwnerStatement(_root, args, context) {
           confirmationCode: true,
           status: true,
           source: true,
-          testMode: true,
           fixtureOrigin: true,
           checkInDate: true,
           checkOutDate: true,
@@ -8860,7 +9006,8 @@ async function generateOwnerStatement(_root, args, context) {
           feeTotalCents: true,
           taxTotalCents: true,
           discountTotalCents: true,
-          totalAmountCents: true
+          totalAmountCents: true,
+          amountPaidCents: true
         }
       }),
       tx.refund.findMany({
@@ -8870,10 +9017,9 @@ async function generateOwnerStatement(_root, args, context) {
     ]) : [[], []];
     const creditsByStay = /* @__PURE__ */ new Map();
     for (const refund of stayRefunds) {
-      if (refund.payment?.provider === "pp_stripe_stripe") continue;
       creditsByStay.set(refund.reservationId, (creditsByStay.get(refund.reservationId) || 0) + concessionCreditCents(refund));
     }
-    const excluded = { otherCurrencyStays: 0, otherCurrencyRefunds: 0, otherCurrencyPayouts: 0, testModeStays: 0, sampleStays: 0, testTenderRefunds: 0, unrecognizedStatusStays: [], refundsOnUnrecognizedStays: 0, alreadyRecognizedStays: 0, alreadyRecognizedRefunds: 0, alreadyRecognizedPayouts: 0 };
+    const excluded = { otherCurrencyStays: 0, otherCurrencyRefunds: 0, otherCurrencyPayouts: 0, sampleStays: 0, unrecognizedStatusStays: [], refundsOnUnrecognizedStays: 0, alreadyRecognizedStays: 0, alreadyRecognizedRefunds: 0, alreadyRecognizedPayouts: 0 };
     const stayById = /* @__PURE__ */ new Map();
     for (const stay of stays) {
       const allocation = allocations.get(stay.id);
@@ -8883,7 +9029,6 @@ async function generateOwnerStatement(_root, args, context) {
         propertyId: allocation.propertyId,
         status: stay.status || "",
         source: stay.source || "direct",
-        testMode: stay.testMode === true,
         sample: Boolean(stay.fixtureOrigin),
         checkInDate: stay.checkInDate,
         checkOutDate: stay.checkOutDate,
@@ -8893,16 +9038,13 @@ async function generateOwnerStatement(_root, args, context) {
         taxTotalCents: stay.taxTotalCents ?? 0,
         discountTotalCents: stay.discountTotalCents ?? 0,
         totalAmountCents: stay.totalAmountCents ?? 0,
+        amountPaidCents: stay.amountPaidCents ?? 0,
         concessionCreditCents: creditsByStay.get(stay.id) || 0,
         allocationBasis: allocation.basis,
         servicePropertyId: allocation.unitPropertyId && allocation.unitPropertyId !== allocation.propertyId ? allocation.unitPropertyId : null
       });
     }
     const eligibleStays = periodStayIds.map((id3) => stayById.get(id3)).filter(Boolean).filter((stay) => {
-      if (stay.testMode) {
-        excluded.testModeStays += 1;
-        return false;
-      }
       if (stay.sample) {
         excluded.sampleStays += 1;
         return false;
@@ -8923,11 +9065,7 @@ async function generateOwnerStatement(_root, args, context) {
       if (!stay || refund.status !== "succeeded") return [];
       const recognizedOn = zonedTodayIso(timeZoneByProperty.get(stay.propertyId), new Date(refund.processedAt || refund.createdAt));
       if (recognizedOn < periodStart || recognizedOn >= periodEnd) return [];
-      if (stay.testMode || stay.sample) return [];
-      if (refund.payment?.provider === "pp_stripe_stripe") {
-        excluded.testTenderRefunds += 1;
-        return [];
-      }
+      if (stay.sample) return [];
       if (stay.currencyCode !== currencyCode || (refund.currencyCode || "").toUpperCase() !== currencyCode) {
         excluded.otherCurrencyRefunds += 1;
         return [];
@@ -9016,7 +9154,7 @@ async function generateOwnerStatement(_root, args, context) {
         throw financeError("BAD_USER_INPUT", error instanceof Error ? error.message : "The statement could not be calculated.");
       }
     })();
-    const id2 = import_node_crypto17.default.randomUUID();
+    const id2 = import_node_crypto18.default.randomUUID();
     const number = statementNumber(owner.ownerNumber, periodEnd, idempotencyKey, revision);
     const generatedAt = /* @__PURE__ */ new Date();
     const created = await tx.ownerStatement.create({
@@ -9046,7 +9184,7 @@ async function generateOwnerStatement(_root, args, context) {
           revision,
           supersedes: supersedes ? { id: supersedes.id, statementNumber: supersedes.statementNumber } : null,
           recognition: {
-            stays: "check_out_in_period; ownership by assignment effective on the last night; booked property from the booking snapshot",
+            stays: "check_out_in_period; a confirmed stay only once fully paid (unpaid ones are listed for review); ownership by assignment effective on the last night; booked property from the booking snapshot",
             refunds: "completed refunds dated in the period (property-local), each recognized once",
             refundAllocation: "concession credits are revenue; amendment and overpayment settlements are owner-neutral; other refunds are split across revenue and tax in proportion to the stay charges",
             payouts: "paid owner payouts not linked to another statement, dated in the period (UTC)",
@@ -9070,7 +9208,7 @@ async function generateOwnerStatement(_root, args, context) {
     if (calculation.lines.length) {
       await tx.ownerStatementLine.createMany({
         data: calculation.lines.map((line) => ({
-          id: import_node_crypto17.default.randomUUID(),
+          id: import_node_crypto18.default.randomUUID(),
           hostOrganizationId,
           statementId: id2,
           ownerId: owner.id,
@@ -9153,7 +9291,7 @@ async function transitionOwnerStatement(_root, args, context) {
       const priorData = prior?.data && typeof prior.data === "object" ? prior.data : {};
       if (priorData.operationKey === operationKey) {
         const evidence = transferEvidence(args.transfer);
-        if (priorData.evidenceFingerprint !== import_node_crypto17.default.createHash("sha256").update(JSON.stringify(evidence)).digest("hex")) {
+        if (priorData.evidenceFingerprint !== import_node_crypto18.default.createHash("sha256").update(JSON.stringify(evidence)).digest("hex")) {
           throw financeError("CONFLICT", "This payment was already recorded with different transfer evidence.");
         }
         return locked;
@@ -9164,7 +9302,7 @@ async function transitionOwnerStatement(_root, args, context) {
     }
     if (args.transition !== "void") {
       const sample = await tx.ownerStatementLine.findFirst({ where: { statementId: locked.id, reservation: { fixtureOrigin: { not: null } } }, select: { id: true } });
-      if (sample) throw financeError("CONFLICT", "This statement includes setup sample stays, so it isn\u2019t real owner money. Void it; real statements leave samples out.");
+      if (sample) throw financeError("CONFLICT", "This statement includes stays that came with the store setup, so it isn\u2019t owner money. Void it; statements leave those stays out.");
     }
     const now = /* @__PURE__ */ new Date();
     const data = { status: transition.to };
@@ -9220,10 +9358,10 @@ async function transitionOwnerStatement(_root, args, context) {
           select: { payoutNumber: true }
         });
         if (reused) throw financeError("CONFLICT", `Transfer reference ${evidence.reference} already settles ${reused.payoutNumber}. Each transfer settles one statement.`);
-        const evidenceFingerprint = import_node_crypto17.default.createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
+        const evidenceFingerprint = import_node_crypto18.default.createHash("sha256").update(JSON.stringify(evidence)).digest("hex");
         payout = await tx.payout.create({
           data: {
-            id: import_node_crypto17.default.randomUUID(),
+            id: import_node_crypto18.default.randomUUID(),
             hostOrganizationId: locked.hostOrganizationId,
             propertyOwnerId: locked.ownerId,
             ownerStatementId: locked.id,
@@ -9350,7 +9488,7 @@ var ownerFinanceResolvers = {
 };
 
 // features/keystone/mutations/propertyTasks.ts
-var import_node_crypto18 = __toESM(require("node:crypto"));
+var import_node_crypto19 = __toESM(require("node:crypto"));
 async function createPropertyTask(_root, args, context) {
   const property = await context.query.Property.findOne({ where: { id: args.propertyId }, query: "id status timezone hostOrganization { id }" });
   if (!property?.hostOrganization?.id) throw new Error(propertyTaskMessages.propertyNotFound);
@@ -9364,7 +9502,7 @@ async function createPropertyTask(_root, args, context) {
   const priority = args.priority || "normal";
   if (!isPropertyTaskPriority(priority)) throw new Error(propertyTaskMessages.priority);
   const dueAt = resolvePropertyTaskDueAt(args.dueAt, property.timezone);
-  const id2 = import_node_crypto18.default.randomUUID();
+  const id2 = import_node_crypto19.default.randomUUID();
   return context.prisma.$transaction(async (tx) => {
     let listingId = args.listingId || null;
     if (listingId) {
@@ -9655,13 +9793,13 @@ var GENUINE_REVIEW = {
   status: "published",
   direction: "guest_to_host",
   publishedAt: { not: null },
-  reservation: { fixtureOrigin: null, testMode: false }
+  reservation: { fixtureOrigin: null }
 };
 var GENUINE_REVIEW_FILTER = {
   status: { equals: "published" },
   direction: { equals: "guest_to_host" },
   publishedAt: { not: null },
-  reservation: { fixtureOrigin: { equals: null }, testMode: { equals: false } }
+  reservation: { fixtureOrigin: { equals: null } }
 };
 async function genuineReviewStats(prisma, listingIds) {
   const stats = /* @__PURE__ */ new Map();
@@ -9741,7 +9879,6 @@ var PUBLIC_SETTINGS_PROJECTION = [
   "privacyPolicyVersion",
   "termsUrl",
   "termsVersion",
-  "allowTestBookings",
   "currencyCode",
   "locale",
   "timezone",
@@ -9797,7 +9934,7 @@ async function publicStayAgreement(_root, args, context) {
   const records = await context.sudo().query.StayAgreement.findMany({
     where: { signingTokenHash: { equals: hashPublicOwnershipToken(args.token) } },
     take: 1,
-    query: "id agreementNumber status title signerEmail signatureName signedAt signingTokenExpiresAt signingTokenRevokedAt termsSnapshot signatureEvidence reservation { status fixtureOrigin testMode }"
+    query: "id agreementNumber status title signerEmail signatureName signedAt signingTokenExpiresAt signingTokenRevokedAt termsSnapshot signatureEvidence reservation { status fixtureOrigin }"
   });
   const raw = records[0];
   if (!raw) return null;
@@ -9807,7 +9944,6 @@ async function publicStayAgreement(_root, args, context) {
   const agreement = {
     ...rest,
     sample,
-    simulation: raw.reservation?.testMode === true,
     signedBySetup,
     ...signedBySetup ? { signatureName: null, signedAt: null } : {}
   };
@@ -9887,13 +10023,13 @@ async function publicStayQuote(_root, args, context) {
 }
 
 // features/keystone/mutations/publicTrip.ts
-var import_node_crypto20 = __toESM(require("node:crypto"));
+var import_node_crypto21 = __toESM(require("node:crypto"));
 
 // features/keystone/utils/cancellationEntitlement.ts
-var import_node_crypto19 = __toESM(require("node:crypto"));
+var import_node_crypto20 = __toESM(require("node:crypto"));
 var HOUR_MS2 = 60 * 60 * 1e3;
 function assessmentIdentity(parts) {
-  return import_node_crypto19.default.createHash("sha256").update(JSON.stringify({ v: 1, ...parts })).digest("hex").slice(0, 32);
+  return import_node_crypto20.default.createHash("sha256").update(JSON.stringify({ v: 1, ...parts })).digest("hex").slice(0, 32);
 }
 function validRules(rules2) {
   if (!Array.isArray(rules2) || !rules2.length || rules2.length > 20) return null;
@@ -10090,7 +10226,7 @@ var PROPERTY_ARRIVAL_QUERY = `
 `;
 function partyVersion(party) {
   const counts = publicTripGuestPartyProjection(party);
-  return counts ? import_node_crypto20.default.createHash("sha256").update(JSON.stringify([counts, party?.updatedAt || null])).digest("hex").slice(0, 16) : null;
+  return counts ? import_node_crypto21.default.createHash("sha256").update(JSON.stringify([counts, party?.updatedAt || null])).digest("hex").slice(0, 16) : null;
 }
 async function publicTrip(_root, args, context) {
   if (!/^[a-f0-9]{48}$/.test(args.token || "")) throw new Error("Trip link is invalid.");
@@ -10106,7 +10242,7 @@ async function publicTrip(_root, args, context) {
           id confirmationCode status paymentStatus source checkInDate checkOutDate
           scheduledCheckInTime scheduledCheckOutTime checkedInAt checkedOutAt cancelledAt
           currencyCode lodgingSubtotalCents feeTotalCents taxTotalCents discountTotalCents securityDepositCents totalAmountCents amountPaidCents
-          tripTokenExpiresAt tripTokenRevokedAt bookingSnapshot testMode fixtureOrigin createdAt
+          tripTokenExpiresAt tripTokenRevokedAt bookingSnapshot fixtureOrigin createdAt
           listing {
             id title slug thumbnail
             property { ${PROPERTY_ARRIVAL_QUERY} }
@@ -10209,7 +10345,6 @@ async function publicTrip(_root, args, context) {
       const page = guestThreadPage(reservation.conversation?.messages);
       return { messages: page.messages, earlierMessagesBefore: page.earlierMessagesBefore };
     })(),
-    testMode: reservation.testMode === true,
     // A setup sample stay: its money, deposit and any "signature" were recorded by setup.
     sample: Boolean(reservation.fixtureOrigin),
     // Each dated change with its total before and after and the addendum's real acceptance
@@ -10231,7 +10366,7 @@ async function publicTrip(_root, args, context) {
       const signedBySetup = Boolean(reservation.fixtureOrigin) && agreement.status === "signed" && signatureEvidence?.via !== "signing_link";
       return signedBySetup ? { ...publicReservation.agreement, signatureName: null, signedAt: null, signedBySetup } : { ...publicReservation.agreement, signedBySetup: false };
     })() : null,
-    payments: (rawPayments || []).map(({ data, ...payment }) => ({ ...payment, isTest: isTestTender({ provider: payment.provider, data }) })),
+    payments: (rawPayments || []).map(({ data: _data, ...payment }) => payment),
     cancellationPreview: ["pending", "confirmed"].includes(reservation.status) ? cancellationEntitlement({
       bookingSnapshot: snapshot,
       checkInDate: reservation.checkInDate,
@@ -10279,10 +10414,10 @@ async function redirectToInit(root, args, context) {
 var redirectToInit_default = redirectToInit;
 
 // features/keystone/mutations/requestStayCancellation.ts
-var import_node_crypto22 = __toESM(require("node:crypto"));
+var import_node_crypto23 = __toESM(require("node:crypto"));
 
 // features/keystone/utils/stayCancellationRefund.ts
-var import_node_crypto21 = __toESM(require("node:crypto"));
+var import_node_crypto22 = __toESM(require("node:crypto"));
 function allocatePendingCancellationRefunds({
   reservationId,
   netAmountPaidCents,
@@ -10304,7 +10439,7 @@ function allocatePendingCancellationRefunds({
     if (!Number.isSafeInteger(available2) || available2 < 0) throw new Error("Payment refund evidence is invalid.");
     const amountCents = Math.min(available2, remaining);
     if (amountCents > 0) {
-      const digest3 = import_node_crypto21.default.createHash("sha256").update(`${reservationId}|${payment.id}|${amountCents}|guest_cancellation`).digest("hex");
+      const digest3 = import_node_crypto22.default.createHash("sha256").update(`${reservationId}|${payment.id}|${amountCents}|guest_cancellation`).digest("hex");
       allocations.push({ paymentId: payment.id, amountCents, idempotencyKey: `cancellation-refund:${digest3}` });
       remaining -= amountCents;
     }
@@ -10473,7 +10608,7 @@ async function requestStayCancellation(_root, args, context) {
         select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true }
       })
     ]);
-    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+    const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
     if (reconciliation.netPaidCents !== (locked.amountPaidCents || 0)) {
       throw new Error("Reservation paid amount does not reconcile to settled payment evidence.");
     }
@@ -10491,7 +10626,7 @@ async function requestStayCancellation(_root, args, context) {
       const shown = entitlement.status === "unassessed" ? `Your host now reviews whether a refund is due (you\u2019ve paid ${formatCentsForMessage(entitlement.reviewCents, locked.currencyCode)})` : `The refund for cancelling now is ${formatCentsForMessage(entitlement.refundCents, locked.currencyCode)}`;
       throw new Error(`${shown}. Review it again before cancelling.`);
     }
-    const consentNote = `[${now.toISOString()}] Guest confirmed cancellation from the trip link. Assessment ${entitlement.assessmentId}: ${entitlement.status === "unassessed" ? `host review of up to ${entitlement.reviewCents}` : `refund ${entitlement.refundCents}`} ${locked.currencyCode} (policy ${entitlement.policyVersion || "none"}).`;
+    const consentNote = `${new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(now)} UTC: guest confirmed the cancellation from the trip link. ${entitlement.status === "unassessed" ? `Host review of up to ${formatCentsForMessage(entitlement.reviewCents, locked.currencyCode)}` : `Refund ${formatCentsForMessage(entitlement.refundCents, locked.currencyCode)}`} under the ${entitlement.policyVersion ? "store cancellation policy" : "store terms (no cancellation policy)"}.`;
     await tx.reservation.update({
       where: { id: locked.id },
       data: {
@@ -10525,7 +10660,7 @@ async function requestStayCancellation(_root, args, context) {
             hostOrganizationId: locked.hostOrganizationId,
             reservationId: locked.id,
             paymentId: allocation.paymentId,
-            refundNumber: `REF-${locked.confirmationCode}-${import_node_crypto22.default.randomUUID().slice(0, 8).toUpperCase()}`,
+            refundNumber: `REF-${locked.confirmationCode}-${import_node_crypto23.default.randomUUID().slice(0, 8).toUpperCase()}`,
             idempotencyKey: allocation.idempotencyKey,
             status: review ? "review" : "pending",
             reason: "guest_cancellation",
@@ -10590,11 +10725,9 @@ async function reassignStayReservation(_root, args, context) {
         status: true,
         checkInDate: true,
         checkOutDate: true,
-        internalNotes: true,
-        testMode: true
+        internalNotes: true
       }
     });
-    if (beforeLock?.testMode) throw new Error("This is a test booking: it holds no unit, so it can\u2019t be reassigned.");
     if (!beforeLock?.hostOrganizationId || beforeLock.hostOrganizationId !== current2.hostOrganizationId) {
       throw new Error("Reservation not found.");
     }
@@ -10863,7 +10996,7 @@ async function searchStays(_root, args, context) {
 }
 
 // features/keystone/mutations/signStayAgreement.ts
-var import_node_crypto23 = __toESM(require("node:crypto"));
+var import_node_crypto24 = __toESM(require("node:crypto"));
 async function signStayAgreement(_root, args, context) {
   if (!/^[a-f0-9]{48}$/.test(args.token || "")) throw new Error("Agreement link is invalid.");
   if (args.acceptTerms !== true) throw new Error("Confirm that you have read and accept the stay terms before signing.");
@@ -10901,7 +11034,7 @@ async function signStayAgreement(_root, args, context) {
       throw new Error("Agreement link is invalid or expired.");
     }
     if (locked.status === "signed") return locked;
-    const reservation = await tx.reservation.findFirst({ where: { agreementId: locked.id }, select: { status: true, testMode: true } });
+    const reservation = await tx.reservation.findFirst({ where: { agreementId: locked.id }, select: { status: true } });
     if (!reservation || ["cancelled", "no_show"].includes(reservation.status || "")) {
       throw new Error("This stay is no longer active, so its agreement can\u2019t be signed.");
     }
@@ -10915,10 +11048,8 @@ async function signStayAgreement(_root, args, context) {
         signatureEvidence: {
           acceptedAt: signedAt.toISOString(),
           statement: "Read the captured terms and house rules and agreed to sign with the typed name.",
-          termsSnapshotSha256: import_node_crypto23.default.createHash("sha256").update(JSON.stringify(locked.termsSnapshot ?? null)).digest("hex"),
-          via: "signing_link",
-          // A test booking's agreement is signed as part of a simulation, not a real stay.
-          ...reservation.testMode ? { simulation: true } : {}
+          termsSnapshotSha256: import_node_crypto24.default.createHash("sha256").update(JSON.stringify(locked.termsSnapshot ?? null)).digest("hex"),
+          via: "signing_link"
         }
       }
     });
@@ -10926,9 +11057,9 @@ async function signStayAgreement(_root, args, context) {
 }
 
 // features/keystone/mutations/stayFinancialOperations.ts
-var import_node_crypto24 = __toESM(require("node:crypto"));
+var import_node_crypto25 = __toESM(require("node:crypto"));
 function digest2(value) {
-  return import_node_crypto24.default.createHash("sha256").update(value).digest("hex");
+  return import_node_crypto25.default.createHash("sha256").update(value).digest("hex");
 }
 async function refundStayPaymentOperation(_root, args, context, testHooks = {}) {
   const payment = await context.query.Payment.findOne({ where: { id: args.paymentId }, query: "id provider hostOrganization { id } reservation { id }" });
@@ -11005,7 +11136,7 @@ async function refundStayPaymentOperation(_root, args, context, testHooks = {}) 
     const otherOpenLiabilitiesCents = openRefunds.filter((refund2) => refund2.id !== liability?.id).reduce((sum, refund2) => sum + refund2.amountCents, 0);
     const remaining = locked.amountCents - locked.refundedAmountCents - otherOpenLiabilitiesCents;
     if (args.amountCents > remaining) throw new Error("Refund amount exceeds the unrefunded payment balance after other open liabilities.");
-    const id2 = liability?.id || import_node_crypto24.default.randomUUID();
+    const id2 = liability?.id || import_node_crypto25.default.randomUUID();
     const processedAt = /* @__PURE__ */ new Date();
     const priorData = liability?.data && typeof liability.data === "object" ? liability.data : {};
     const refundData = {
@@ -11045,7 +11176,7 @@ async function refundStayPaymentOperation(_root, args, context, testHooks = {}) 
     await tx.payment.update({ where: { id: locked.id }, data: { refundedAmountCents, status: paymentStatus } });
     if (locked.reservationId) {
       const [reservation, payments, refunds, pendingAmendmentRefunds] = await Promise.all([
-        tx.reservation.findUnique({ where: { id: locked.reservationId }, select: { totalAmountCents: true, currencyCode: true, testMode: true } }),
+        tx.reservation.findUnique({ where: { id: locked.reservationId }, select: { totalAmountCents: true, currencyCode: true } }),
         tx.payment.findMany({
           where: { reservationId: locked.reservationId },
           select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true }
@@ -11060,7 +11191,7 @@ async function refundStayPaymentOperation(_root, args, context, testHooks = {}) 
         })
       ]);
       if (!reservation) throw new Error("Reservation not found while reconciling refund evidence.");
-      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+      const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
       const totalAmountCents = reservation.totalAmountCents || 0;
       const refundDueCents = Math.max(reconciliation.netPaidCents - totalAmountCents, 0);
       const recordedRefundLiabilityCents = pendingAmendmentRefunds._sum.amountCents || 0;
@@ -11218,7 +11349,7 @@ async function createDamageClaim(_root, args, context) {
   const description = args.description.trim();
   if (!description || description.length > 4e3) throw new Error("Damage description is required and must be at most 4000 characters.");
   if (!Number.isSafeInteger(args.claimedAmountCents) || args.claimedAmountCents < 0) throw new Error("Claim amount must use non-negative integer cents.");
-  const id2 = import_node_crypto24.default.randomUUID();
+  const id2 = import_node_crypto25.default.randomUUID();
   return context.prisma.$transaction(async (tx) => {
     await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `reservation:${args.reservationId}`);
     await tx.$queryRawUnsafe('SELECT "id" FROM "Reservation" WHERE "id" = $1 FOR UPDATE', args.reservationId);
@@ -11331,26 +11462,7 @@ async function quoteStay(_root, args, context) {
 }
 
 // features/keystone/mutations/transitionStayReservation.ts
-var import_graphql3 = require("graphql");
-
-// features/keystone/utils/hostCommandError.ts
-var GENERIC_MESSAGE = "That action couldn\u2019t be completed. Refresh and try again.";
-function safeHostCommandMessage(error) {
-  if (!(error instanceof Error)) return GENERIC_MESSAGE;
-  const record5 = error;
-  if (typeof record5.type === "string" && record5.type.startsWith("Stripe")) {
-    if (record5.type === "StripeConnectionError" || record5.type === "StripeAPIError") return "Stripe couldn\u2019t be reached. Try again in a moment.";
-    if (record5.type === "StripeAuthenticationError" || record5.type === "StripePermissionError") return "Card refunds aren\u2019t configured for this store.";
-    if (record5.code === "charge_already_refunded") return "Stripe reports this charge is already fully refunded.";
-    return "Stripe declined the refund request. Check the payment in Stripe before trying again.";
-  }
-  if (error.constructor?.name?.startsWith("Prisma") || typeof record5.code === "string" && /^P\d{4}$/.test(record5.code)) return GENERIC_MESSAGE;
-  const message = error.message?.trim();
-  if (!message || message.length > 400 || /prisma|invalid `|SELECT |INSERT |UPDATE "/i.test(message)) return GENERIC_MESSAGE;
-  return message;
-}
-
-// features/keystone/mutations/transitionStayReservation.ts
+var import_graphql4 = require("graphql");
 var transitions2 = {
   confirm: { from: ["inquiry", "quoted", "pending"], to: "confirmed" },
   check_in: { from: ["confirmed"], to: "in_stay" },
@@ -11411,11 +11523,10 @@ async function operateStayReservation(context, args) {
           select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true }
         })
       ]);
-      paymentReconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+      paymentReconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
       const review = await createUncoveredRefundReviewLiabilities(tx, {
         reservation: locked,
-        // Liabilities are allocated only to tender of the booking's own mode.
-        payments: payments.filter((payment) => isTestTender(payment) === (locked.testMode === true)),
+        payments,
         refunds,
         netPaidCents: paymentReconciliation.netPaidCents,
         reason: args.transition === "cancel" ? "host_cancellation" : "stay_issue",
@@ -11426,7 +11537,7 @@ async function operateStayReservation(context, args) {
       });
       createdLiabilityCents = review.createdCents;
     }
-    if (args.transition === "reopen" && !locked.testMode) {
+    if (args.transition === "reopen") {
       const blocks = await tx.calendarBlock.findMany({
         where: { reservationId: locked.id, reason: "reservation" },
         orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
@@ -11502,16 +11613,105 @@ async function transitionStayReservation(_root, args, context) {
   try {
     return await operateStayReservation(context, { ...args, override: false });
   } catch (error) {
-    if (error instanceof import_graphql3.GraphQLError) throw error;
-    throw new import_graphql3.GraphQLError(safeHostCommandMessage(error), { extensions: { code: "STAY_TRANSITION_REFUSED" } });
+    if (error instanceof import_graphql4.GraphQLError) throw error;
+    throw new import_graphql4.GraphQLError(safeHostCommandMessage(error), { extensions: { code: "STAY_TRANSITION_REFUSED" } });
   }
 }
 
 // features/keystone/mutations/guestJourneys.ts
-var import_node_crypto26 = __toESM(require("node:crypto"));
+var import_node_crypto27 = __toESM(require("node:crypto"));
 
 // features/keystone/lib/guestMail.ts
 var import_nodemailer = require("nodemailer");
+
+// features/keystone/lib/email-layout.ts
+var SUPPORT_EMAIL = "hello@rental.openship.org";
+var FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+var C = {
+  canvas: "#f4f4f5",
+  card: "#ffffff",
+  text: "#18181b",
+  muted: "#52525b",
+  subtle: "#71717a",
+  line: "#e4e4e7",
+  panel: "#fafafa",
+  button: "#18181b",
+  buttonText: "#ffffff",
+  link: "#18181b"
+};
+var escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function storeNameFromEnv(fallback = "Rental") {
+  const match = /^\s*"?([^"<]+?)"?\s*</.exec(process.env.SMTP_FROM || "");
+  return match?.[1]?.trim() || fallback;
+}
+var p = (html, style = "") => `<p class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:24px;color:${C.text};${style}">${html}</p>`;
+var emailParagraph = p;
+var emailMuted = (html) => `<p class="em-muted" style="margin:0 0 16px;font-family:${FONT};font-size:14px;line-height:22px;color:${C.muted};">${html}</p>`;
+function emailButton(label, href) {
+  return `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
+<tr><td class="em-btn" align="center" bgcolor="${C.button}" style="border-radius:8px;background:${C.button};">
+<a class="em-btn-a" href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;font-weight:600;line-height:20px;color:${C.buttonText};text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a>
+</td></tr></table>`;
+}
+function emailLayout(input) {
+  const store = escapeHtml(input.storeName || storeNameFromEnv());
+  const support = escapeHtml(input.supportEmail || SUPPORT_EMAIL);
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${escapeHtml(input.title)}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+body { margin:0; padding:0; -webkit-text-size-adjust:100%; }
+a { color:${C.link}; }
+@media (max-width: 620px) { .em-pad { padding-left:20px !important; padding-right:20px !important; } }
+@media (prefers-color-scheme: dark) {
+  .em-canvas { background:#09090b !important; }
+  .em-card { background:#18181b !important; border-color:#27272a !important; }
+  .em-text { color:#fafafa !important; }
+  .em-muted { color:#a1a1aa !important; }
+  .em-line { border-color:#3f3f46 !important; }
+  .em-panel { background:#27272a !important; border-color:#3f3f46 !important; color:#fafafa !important; }
+  .em-btn { background:#fafafa !important; }
+  .em-btn-a { color:#18181b !important; }
+  .em-link { color:#fafafa !important; }
+}
+[data-ogsc] .em-text { color:#fafafa !important; }
+[data-ogsc] .em-muted { color:#a1a1aa !important; }
+[data-ogsb] .em-canvas { background:#09090b !important; }
+[data-ogsb] .em-card { background:#18181b !important; }
+</style>
+</head>
+<body class="em-canvas" style="margin:0;padding:0;background:${C.canvas};">
+${input.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(input.preheader)}</div>` : ""}
+<table role="presentation" class="em-canvas" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${C.canvas}" style="background:${C.canvas};">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;">
+<tr><td class="em-pad" style="padding:8px 32px 20px;font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;letter-spacing:-0.01em;"><span class="em-text" style="color:${C.text};">${store}</span></td></tr>
+<tr><td class="em-card" bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:12px;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+<tr><td class="em-pad" style="padding:32px 32px 16px;">
+<h1 class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:24px;line-height:32px;font-weight:700;letter-spacing:-0.02em;color:${C.text};">${escapeHtml(input.title)}</h1>
+${input.body}
+</td></tr>
+</table>
+</td></tr>
+<tr><td class="em-pad" style="padding:20px 32px 8px;font-family:${FONT};font-size:13px;line-height:20px;color:${C.subtle};">
+<span class="em-muted" style="color:${C.subtle};">${input.footerNote ? `${input.footerNote}<br>` : ""}Questions? Email <a class="em-link" href="mailto:${support}" style="color:${C.muted};text-decoration:underline;">${support}</a>.<br>${store}</span>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+// features/keystone/lib/guestMail.ts
 var transport = (0, import_nodemailer.createTransport)({
   // @ts-ignore
   host: process.env.SMTP_HOST,
@@ -11521,20 +11721,15 @@ var transport = (0, import_nodemailer.createTransport)({
     pass: process.env.SMTP_PASSWORD
   }
 });
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character] || character);
-}
 async function sendGuestLinkEmail({ to, subject, heading, body, path, cta }) {
   const url = `${process.env.SMTP_STORE_LINK || ""}${path}`;
-  const html = `
-    <body style="background:#f9f9f9;">
-      <table width="100%" border="0" cellspacing="20" cellpadding="0" style="background:#ffffff;max-width:600px;margin:auto;border-radius:10px;font-family:Helvetica,Arial,sans-serif;color:#444444;">
-        <tr><td style="font-size:20px;font-weight:bold;">${escapeHtml(heading)}</td></tr>
-        <tr><td style="font-size:16px;line-height:24px;">${escapeHtml(body)}</td></tr>
-        <tr><td><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 20px;border-radius:5px;background:#2f6b4f;color:#ffffff;text-decoration:none;font-weight:bold;">${escapeHtml(cta)}</a></td></tr>
-        <tr><td style="font-size:14px;line-height:20px;">Keep this link private. Anyone with it can open the page.</td></tr>
-      </table>
-    </body>`;
+  const html = emailLayout({
+    preheader: body,
+    title: heading,
+    body: `${emailParagraph(escapeHtml(body))}
+${emailButton(cta, url)}
+${emailMuted("Keep this link private. Anyone with it can open the page.")}`
+  });
   await transport.sendMail({ to, from: process.env.SMTP_FROM, subject, html });
 }
 
@@ -11544,7 +11739,7 @@ function passwordResetEmailConfigured(env = process.env) {
 }
 
 // features/keystone/utils/recoveryRisk.ts
-var import_node_crypto25 = __toESM(require("node:crypto"));
+var import_node_crypto26 = __toESM(require("node:crypto"));
 var WINDOW_MS = 15 * 60 * 1e3;
 var NETWORK_MAX_FAILURES = 20;
 var NETWORK_EMAIL_MAX_FAILURES = 5;
@@ -11553,7 +11748,7 @@ var PROOF_MAX_AGE_MS = 2 * 60 * 1e3;
 var UNVERIFIED_NETWORK = "unverified";
 var counters = /* @__PURE__ */ new Map();
 function mac(value) {
-  return import_node_crypto25.default.createHmac("sha256", resolveSessionSecret()).update(value).digest("hex");
+  return import_node_crypto26.default.createHmac("sha256", resolveSessionSecret()).update(value).digest("hex");
 }
 function verifiedRecoveryNetwork(proof, now = Date.now()) {
   if (typeof proof !== "string") return UNVERIFIED_NETWORK;
@@ -11563,7 +11758,7 @@ function verifiedRecoveryNetwork(proof, now = Date.now()) {
   if (!Number.isFinite(issued) || issued > now + 5e3 || now - issued > PROOF_MAX_AGE_MS) return UNVERIFIED_NETWORK;
   const expected = Buffer.from(mac(`recovery-network-proof:${network}:${issuedAt}`).slice(0, 32));
   const supplied = Buffer.from(signature);
-  return expected.length === supplied.length && import_node_crypto25.default.timingSafeEqual(expected, supplied) ? network : UNVERIFIED_NETWORK;
+  return expected.length === supplied.length && import_node_crypto26.default.timingSafeEqual(expected, supplied) ? network : UNVERIFIED_NETWORK;
 }
 function keyFor(kind, network, email = "") {
   return mac(`recovery-counter:${kind}:${network}:${email}`).slice(0, 32);
@@ -11668,25 +11863,35 @@ async function lockOwnedTrip(tx, reservationId, tripToken) {
 async function rotateTripAccess(tx, reservationId) {
   const reservation = await tx.reservation.findUnique({
     where: { id: reservationId },
-    select: { id: true, status: true, checkOutDate: true, tripTokenExpiresAt: true, tripTokenRevokedAt: true, agreementId: true }
+    select: { id: true, status: true, checkOutDate: true, tripTokenHash: true, tripTokenExpiresAt: true, tripTokenRevokedAt: true, agreementId: true }
   });
   if (!reservation || reservation.tripTokenRevokedAt) return null;
-  const tripToken = createPublicOwnershipToken();
-  await tx.reservation.update({
-    where: { id: reservation.id },
-    data: { tripTokenHash: hashPublicOwnershipToken(tripToken), tripTokenExpiresAt: tripTokenExpiry2(reservation.checkOutDate, reservation.tripTokenExpiresAt) }
-  });
+  const tripToken = stayTripToken(reservation.id);
+  const tripExpiresAt = tripTokenExpiry2(reservation.checkOutDate, reservation.tripTokenExpiresAt);
+  if (reservation.tripTokenHash !== hashPublicOwnershipToken(tripToken) || new Date(reservation.tripTokenExpiresAt).getTime() !== tripExpiresAt.getTime()) {
+    await tx.reservation.update({
+      where: { id: reservation.id },
+      data: { tripTokenHash: hashPublicOwnershipToken(tripToken), tripTokenExpiresAt: tripExpiresAt }
+    });
+  }
   let agreementToken = "";
   if (reservation.agreementId) {
-    const agreement = await tx.stayAgreement.findUnique({ where: { id: reservation.agreementId }, select: { id: true, status: true, signingTokenRevokedAt: true } });
+    const agreement = await tx.stayAgreement.findUnique({ where: { id: reservation.agreementId }, select: { id: true, status: true, signingTokenHash: true, signingTokenExpiresAt: true, signingTokenRevokedAt: true } });
     const stopped = ["cancelled", "no_show"].includes(reservation.status || "");
     const readable = agreement?.status === "signed" || agreement?.status === "sent" && !stopped;
     if (agreement && readable && !agreement.signingTokenRevokedAt) {
-      agreementToken = createPublicOwnershipToken();
-      await tx.stayAgreement.update({
-        where: { id: agreement.id },
-        data: { signingTokenHash: hashPublicOwnershipToken(agreementToken), signingTokenExpiresAt: publicTokenExpiry() }
-      });
+      const derived = stayAgreementToken(agreement.id);
+      const active = isPublicOwnershipTokenActive({ tokenExpiresAt: agreement.signingTokenExpiresAt, tokenRevokedAt: null });
+      if (agreement.signingTokenHash === hashPublicOwnershipToken(derived)) {
+        agreementToken = derived;
+        if (!active) await tx.stayAgreement.update({ where: { id: agreement.id }, data: { signingTokenExpiresAt: publicTokenExpiry() } });
+      } else if (!active) {
+        agreementToken = derived;
+        await tx.stayAgreement.update({
+          where: { id: agreement.id },
+          data: { signingTokenHash: hashPublicOwnershipToken(derived), signingTokenExpiresAt: publicTokenExpiry() }
+        });
+      }
     }
   }
   return { tripToken, agreementToken };
@@ -11703,7 +11908,7 @@ async function reissueTripAccess(context, reservationId) {
 }
 async function emailTripLink(context, reservationId, to, code) {
   const now = /* @__PURE__ */ new Date();
-  const attemptId = import_node_crypto26.default.randomUUID();
+  const attemptId = import_node_crypto27.default.randomUUID();
   const access = await context.prisma.$transaction(async (tx) => {
     await lockReservation(tx, reservationId);
     const locked = await tx.reservation.findUnique({ where: { id: reservationId }, select: { tripLinkDelivery: true } });
@@ -11723,7 +11928,7 @@ async function emailTripLink(context, reservationId, to, code) {
       to,
       subject: `Your trip ${code}`,
       heading: "Here\u2019s your trip link",
-      body: `Someone asked for the private link to trip ${code}. If it was you, open your trip below. Older links no longer work.`,
+      body: `Someone asked for the private link to trip ${code}. If it was you, open your trip below. It\u2019s the same link as in your booking email.`,
       path: `/trips/${access.tripToken}${access.agreementToken ? `?agreement=${access.agreementToken}` : ""}`,
       cta: "Open your trip"
     });
@@ -11955,7 +12160,7 @@ async function myGuestAccount(_root, args, context) {
       orderBy: [{ checkInDate: "desc" }, { id: "desc" }],
       skip: offset,
       take: ACCOUNT_TRIPS_PAGE_SIZE,
-      query: "confirmationCode status paymentStatus checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode testMode bookingSnapshot listing { slug status } accommodationUnit { property { timezone checkOutBy } }"
+      query: "confirmationCode status paymentStatus checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode bookingSnapshot listing { slug status } accommodationUnit { property { timezone checkOutBy } }"
     }),
     sudo.query.Reservation.count({ where })
   ]);
@@ -11988,7 +12193,6 @@ async function myGuestAccount(_root, args, context) {
         totalAmountCents: trip.totalAmountCents,
         amountPaidCents: trip.amountPaidCents,
         currencyCode: trip.currencyCode,
-        testMode: trip.testMode === true,
         listing: {
           title: booked.title || "Your stay",
           thumbnail: booked.thumbnail || booked.media?.[0]?.url || null,
@@ -12070,7 +12274,7 @@ async function recoverStayTrip(_root, args, context) {
   const bookingEmail = String(reservation?.bookingSnapshot?.guestParty?.primaryGuest?.email || reservation?.guest?.email || "").trim().toLowerCase();
   const expected = Buffer.from(bookingEmail);
   const supplied = Buffer.from(email);
-  const matched = Boolean(reservation && bookingEmail && expected.length === supplied.length && import_node_crypto26.default.timingSafeEqual(expected, supplied));
+  const matched = Boolean(reservation && bookingEmail && expected.length === supplied.length && import_node_crypto27.default.timingSafeEqual(expected, supplied));
   if (!matched) {
     recordRecoveryFailure(network, email);
     return braked ? { ok: false, reason: "emailed_if_match" } : { ok: false, reason: "no_match" };
@@ -12155,10 +12359,10 @@ var guestJourneyResolvers = {
 };
 
 // features/keystone/mutations/hostLifecycle.ts
-var import_node_crypto28 = __toESM(require("node:crypto"));
+var import_node_crypto29 = __toESM(require("node:crypto"));
 
 // features/keystone/mutations/stayRefundOperations.ts
-var import_node_crypto27 = __toESM(require("node:crypto"));
+var import_node_crypto28 = __toESM(require("node:crypto"));
 
 // features/keystone/utils/refundGuards.ts
 function uncoveredExcessCents({ netPaidCents, totalAmountCents, openRefundCents, currentOpenCents, newAmountCents, restoredCreditCents }) {
@@ -12184,12 +12388,12 @@ async function lockPaymentScope(tx, payment) {
 async function reconcileReservationLedger(tx, reservationId) {
   if (!reservationId) return;
   const [reservation, payments, refunds] = await Promise.all([
-    tx.reservation.findUnique({ where: { id: reservationId }, select: { id: true, totalAmountCents: true, currencyCode: true, testMode: true } }),
+    tx.reservation.findUnique({ where: { id: reservationId }, select: { id: true, totalAmountCents: true, currencyCode: true } }),
     tx.payment.findMany({ where: { reservationId }, select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true } }),
     tx.refund.findMany({ where: { reservationId }, select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true } })
   ]);
   if (!reservation) return;
-  const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+  const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
   await tx.reservation.update({
     where: { id: reservationId },
     data: {
@@ -12219,7 +12423,7 @@ var ORIGIN_OWED_REASONS = ["stay_amendment", "overpayment"];
 var ORIGIN_OWED_LIABILITIES = ["reservation_amendment", "overpayment_review"];
 async function assertExcessFundsCovered(tx, reservationId, refundId, newAmountCents) {
   if (!reservationId) return;
-  const reservation = await tx.reservation.findUnique({ where: { id: reservationId }, select: { status: true, totalAmountCents: true, currencyCode: true, testMode: true } });
+  const reservation = await tx.reservation.findUnique({ where: { id: reservationId }, select: { status: true, totalAmountCents: true, currencyCode: true } });
   if (!reservation) return;
   if (["cancelled", "no_show"].includes(reservation.status || "")) {
     const current3 = await tx.refund.findUnique({ where: { id: refundId }, select: { amountCents: true, reason: true, data: true } });
@@ -12233,7 +12437,7 @@ async function assertExcessFundsCovered(tx, reservationId, refundId, newAmountCe
     tx.payment.findMany({ where: { reservationId }, select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true } }),
     tx.refund.findMany({ where: { reservationId }, select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true } })
   ]);
-  const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+  const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
   const current2 = refunds.find((item) => item.id === refundId);
   const currentRefund = await tx.refund.findUnique({ where: { id: refundId }, select: { amountCents: true, data: true } });
   const uncovered = uncoveredExcessCents({
@@ -12471,8 +12675,8 @@ async function createStayRefund(context, args) {
   const payment = await context.prisma.payment.findUnique({ where: { id: args.paymentId } });
   if (!payment?.hostOrganizationId) throw new Error("Payment not found.");
   await assertHostOrganizationAccess({ context, hostOrganizationId: payment.hostOrganizationId, permission: "canManagePayments" });
-  const idempotencyKey = `host-refund:${import_node_crypto27.default.createHash("sha256").update(`${payment.id}|${operationKey}`).digest("hex")}`;
-  const requestFingerprint2 = import_node_crypto27.default.createHash("sha256").update(JSON.stringify({ paymentId: payment.id, amountCents: args.amountCents, reason: args.reason, note })).digest("hex");
+  const idempotencyKey = `host-refund:${import_node_crypto28.default.createHash("sha256").update(`${payment.id}|${operationKey}`).digest("hex")}`;
+  const requestFingerprint2 = import_node_crypto28.default.createHash("sha256").update(JSON.stringify({ paymentId: payment.id, amountCents: args.amountCents, reason: args.reason, note })).digest("hex");
   return context.prisma.$transaction(async (tx) => {
     await lockPaymentScope(tx, payment);
     const existing = await tx.refund.findUnique({ where: { idempotencyKey } });
@@ -12498,7 +12702,7 @@ async function createStayRefund(context, args) {
       });
       totalAdjustment = { previousTotalCents: reservation.totalAmountCents, adjustedTotalCents: (reservation.totalAmountCents || 0) - args.amountCents };
     }
-    const id2 = import_node_crypto27.default.randomUUID();
+    const id2 = import_node_crypto28.default.randomUUID();
     const created = await tx.refund.create({
       data: {
         id: id2,
@@ -12687,7 +12891,7 @@ async function reissueConversationLink(context, input) {
   if (!conversation.guestEmail) throw new Error("This conversation has no guest email to send a new link to.");
   if (!passwordResetEmailConfigured()) throw new Error("Email isn\u2019t set up for this store, so a new link can\u2019t be sent.");
   const token = createPublicOwnershipToken();
-  const attemptId = import_node_crypto28.default.randomUUID();
+  const attemptId = import_node_crypto29.default.randomUUID();
   const now = /* @__PURE__ */ new Date();
   await context.prisma.$transaction(async (tx) => {
     const locked = await lockConversation(tx, conversation.id);
@@ -12953,7 +13157,53 @@ async function amendParty(context, input) {
     return { reservationId, ...next };
   });
 }
+async function createStayForGuest(context, input) {
+  const listingId = text48(input.listingId);
+  const listings = await context.sudo().query.Listing.findMany({ where: { id: { equals: listingId } }, take: 1, query: "id hostOrganization { id }" });
+  const hostOrganizationId = listings[0]?.hostOrganization?.id;
+  if (!hostOrganizationId) throw new Error("Choose a home to book.");
+  await assertHostOrganizationAccess({ context, hostOrganizationId, permission: "canManageReservations" });
+  const count = (value, min) => {
+    const parsed = typeof value === "number" ? value : Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < min || parsed > 50) throw new Error("Enter valid guest and pet counts.");
+    return parsed;
+  };
+  const quote = await quoteStay(null, {
+    listingId,
+    checkIn: text48(input.checkIn),
+    checkOut: text48(input.checkOut),
+    adults: count(input.adults ?? 1, 1),
+    children: count(input.children ?? 0, 0),
+    infants: count(input.infants ?? 0, 0),
+    pets: count(input.pets ?? 0, 0)
+  }, context);
+  const booked = await createStayReservation(null, {
+    quoteToken: quote.token,
+    guestName: text48(input.guestName),
+    guestEmail: text48(input.guestEmail),
+    guestPhone: text48(input.guestPhone) || null,
+    guestNotes: text48(input.guestNotes) || null
+  }, context, void 0, { userId: String(context.session.itemId) });
+  let emailed = false;
+  if (passwordResetEmailConfigured()) {
+    try {
+      await sendGuestLinkEmail({
+        to: text48(input.guestEmail).toLowerCase(),
+        subject: `Your stay ${booked.confirmationCode}`,
+        heading: "Your stay is booked",
+        body: `${booked.listing?.title ? `${booked.listing.title}. ` : ""}Confirmation code ${booked.confirmationCode}. Open your private trip page to pay, sign the stay agreement, and see arrival details and messages.`,
+        path: `/trips/${booked.tripToken}${booked.agreementToken ? `?agreement=${booked.agreementToken}` : ""}`,
+        cta: "Open your trip"
+      });
+      emailed = true;
+    } catch {
+      emailed = false;
+    }
+  }
+  return { reservationId: booked.id, confirmationCode: booked.confirmationCode, totalAmountCents: booked.totalAmountCents, currencyCode: booked.currencyCode, emailed };
+}
 var commands = {
+  stay_create: createStayForGuest,
   party_amend: amendParty,
   party_invites_amend: amendPartyInvitations,
   listing_allocate: allocateListing,
@@ -13174,7 +13424,7 @@ async function updateOnboardingStatus(_root, args, context) {
 }
 
 // features/keystone/onboarding/rentalOnboarding.ts
-var import_node_crypto30 = __toESM(require("node:crypto"));
+var import_node_crypto31 = __toESM(require("node:crypto"));
 
 // features/platform/onboarding/utils/dataUtils.ts
 var import_zod = require("zod");
@@ -13186,10 +13436,10 @@ var seed_default = {
     tagline: "Remarkable homes, locally hosted",
     homepageHeadline: "Stay somewhere considered.",
     publicDescription: "Independent stays with thoughtful details, clear total pricing, and direct relationships with the people who care for each home.",
-    supportEmail: "hello@housekind.example",
+    supportEmail: "hello@openship.org",
     supportPhone: "+1 (518) 555-0142",
-    supportHours: "Replace with your support hours, for example: Messages answered daily, 8am\u20138pm Eastern.",
-    officeAddress: "Replace with your business mailing address.",
+    supportHours: "Messages answered daily, 8am to 8pm Eastern.",
+    officeAddress: "214 Warren Street, Suite 3\nHudson, NY 12534",
     currencyCode: "USD",
     locale: "en-US",
     timezone: "America/New_York",
@@ -13197,6 +13447,7 @@ var seed_default = {
     defaultMapLongitude: -78.4,
     accentHue: 155,
     logoColor: "266",
+    logoIcon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%" fill="none"><rect width="48" height="48" rx="13" fill="#423399"/><path d="M13.5 35V22.6L24 13.5l10.5 9.1V35z" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/><path d="M20.6 35v-5.2a3.4 3.4 0 0 1 6.8 0V35" stroke="#FBF8F2" stroke-width="3.4" stroke-linejoin="round"/></svg>',
     isPublished: true
   },
   hostOrganization: {
@@ -13206,10 +13457,10 @@ var seed_default = {
     organizationType: "property_manager",
     status: "active",
     publicBio: "A small team partnering with independent owners to host design-led homes across the Northeast and California.",
-    publicEmail: "hello@housekind.example",
+    publicEmail: "hello@openship.org",
     publicPhone: "+1 (518) 555-0142",
-    website: "https://housekind.example",
-    canonicalUrl: "https://housekind.example",
+    website: "https://housekind.openship.org",
+    canonicalUrl: "https://housekind.openship.org",
     federationId: "urn:openfront:host:housekind-collective",
     dataCustody: "self_hosted",
     isPublic: true
@@ -13311,7 +13562,7 @@ var seed_default = {
       checkInFrom: "16:00",
       checkInUntil: "22:00",
       checkOutBy: "11:00",
-      arrivalInstructions: "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      arrivalInstructions: "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       address: {
         id: "address_pineglass",
         addressLine1: "88 Lake Flower Avenue",
@@ -13374,7 +13625,10 @@ var seed_default = {
             altText: "Timber cabin beside a calm Adirondack lake",
             caption: "Private shoreline at first light"
           },
-          { imagePath: "/images/stays/pineglass-cabin-02.jpg", altText: "Warm cabin living room with broad windows", caption: "The lake room" }
+          { imagePath: "/images/stays/pineglass-cabin-02.jpg", altText: "Warm cabin living room with broad windows", caption: "The lake room" },
+          { imagePath: "/images/stays/pineglass-cabin-03.jpg", altText: "Cabin deck above a calm lake at dawn", caption: "Deck at dawn" },
+          { imagePath: "/images/stays/pineglass-cabin-04.jpg", altText: "Cedar kitchen with a window onto pines", caption: "Cedar kitchen" },
+          { imagePath: "/images/stays/pineglass-cabin-05.jpg", altText: "Cabin bedroom with tall windows onto the forest", caption: "Forest bedroom" }
         ],
         houseRules: [
           {
@@ -13405,7 +13659,7 @@ var seed_default = {
       checkInFrom: "15:00",
       checkInUntil: "21:00",
       checkOutBy: "10:00",
-      arrivalInstructions: "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      arrivalInstructions: "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       address: {
         id: "address_tidehouse",
         addressLine1: "12 Headlands Lane",
@@ -13474,7 +13728,10 @@ var seed_default = {
             altText: "Coastal villa looking across the Pacific",
             caption: "The headlands terrace"
           },
-          { imagePath: "/images/stays/tidehouse-villa-02.jpg", altText: "Airy villa interior with ocean-facing windows", caption: "Pacific room" }
+          { imagePath: "/images/stays/tidehouse-villa-02.jpg", altText: "Airy villa interior with ocean-facing windows", caption: "Pacific room" },
+          { imagePath: "/images/stays/tidehouse-villa-03.jpg", altText: "Hot tub on a stone terrace above the Pacific", caption: "Sheltered hot tub" },
+          { imagePath: "/images/stays/tidehouse-villa-04.jpg", altText: "Oak dining table for eight facing the ocean", caption: "The long table" },
+          { imagePath: "/images/stays/tidehouse-villa-05.jpg", altText: "Bright bedroom with an ocean view", caption: "Ocean bedroom" }
         ],
         houseRules: [
           { ruleType: "pets", title: "No pets", description: "The home is kept allergy-aware.", isAllowed: false },
@@ -13500,7 +13757,7 @@ var seed_default = {
       checkInFrom: "15:00",
       checkInUntil: "23:00",
       checkOutBy: "11:00",
-      arrivalInstructions: "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      arrivalInstructions: "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       address: {
         id: "address_foundry",
         addressLine1: "214 West Broughton Street",
@@ -13558,7 +13815,10 @@ var seed_default = {
             altText: "Brick loft living room with tall windows",
             caption: "Original foundry windows"
           },
-          { imagePath: "/images/stays/foundry-loft-02.jpg", altText: "Calm loft bedroom with linen bedding", caption: "The brick room" }
+          { imagePath: "/images/stays/foundry-loft-02.jpg", altText: "Calm loft bedroom with linen bedding", caption: "The brick room" },
+          { imagePath: "/images/stays/foundry-loft-03.jpg", altText: "Loft kitchen with original beams and steel windows", caption: "Chef's kitchen" },
+          { imagePath: "/images/stays/foundry-loft-04.jpg", altText: "Shaded iron balcony above a quiet lane", caption: "Balcony above the lane" },
+          { imagePath: "/images/stays/foundry-loft-05.jpg", altText: "Bathroom with a walk-in shower and brass fixtures", caption: "Bathroom" }
         ],
         houseRules: [
           { ruleType: "pets", title: "No pets", description: "Service animals are accommodated as required.", isAllowed: false },
@@ -13589,7 +13849,7 @@ var seed_default = {
       checkInFrom: "16:00",
       checkInUntil: "22:00",
       checkOutBy: "11:00",
-      arrivalInstructions: "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      arrivalInstructions: "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       address: {
         id: "address_juniper",
         addressLine1: "6040 Sunset Road",
@@ -13652,7 +13912,10 @@ var seed_default = {
             imagePath: "/images/stays/juniper-house-02.jpg",
             altText: "Minimal desert living room in warm natural tones",
             caption: "The great room"
-          }
+          },
+          { imagePath: "/images/stays/juniper-house-03.jpg", altText: "Shaded courtyard with an outdoor shower at dusk", caption: "Courtyard and outdoor shower" },
+          { imagePath: "/images/stays/juniper-house-04.jpg", altText: "Bedroom with a wide window onto desert boulders", caption: "Boulder room" },
+          { imagePath: "/images/stays/juniper-house-05.jpg", altText: "Pale wood kitchen in morning light", caption: "Kitchen" }
         ],
         houseRules: [
           {
@@ -13678,7 +13941,7 @@ var seed_default = {
       checkInFrom: "16:00",
       checkInUntil: "21:00",
       checkOutBy: "10:00",
-      arrivalInstructions: "Replace with your entry, parking and Wi-Fi details for guests. Only guests with a confirmed stay see this.",
+      arrivalInstructions: "Self check-in from the check-in time on your confirmation. Park in the marked guest space. Message your host from your trip page for the door code and Wi-Fi details.",
       address: {
         id: "address_alder",
         addressLine1: "41 Ridge Run",
@@ -13749,7 +14012,10 @@ var seed_default = {
         collections: ["mountain-houses"],
         media: [
           { imagePath: "/images/stays/alder-ridge-01.jpg", altText: "Timber chalet on a snowy Vermont ridge", caption: "Alder Ridge in winter" },
-          { imagePath: "/images/stays/alder-ridge-02.jpg", altText: "Chalet great room with stone fireplace", caption: "The hearth room" }
+          { imagePath: "/images/stays/alder-ridge-02.jpg", altText: "Chalet great room with stone fireplace", caption: "The hearth room" },
+          { imagePath: "/images/stays/alder-ridge-03.jpg", altText: "Chalet bedroom with white linen and a mountain view", caption: "Ridge bedroom" },
+          { imagePath: "/images/stays/alder-ridge-04.jpg", altText: "Long dining table set for ten under timber beams", caption: "The long table" },
+          { imagePath: "/images/stays/alder-ridge-05.jpg", altText: "Cedar sauna with a window onto snowy pines", caption: "Sauna" }
         ],
         houseRules: [
           { ruleType: "pets", title: "No pets", description: "The owner maintains an allergy-aware home.", isAllowed: false },
@@ -13944,7 +14210,7 @@ var seed_default = {
 // features/platform/onboarding/lib/rentalOnboardingPlan.ts
 function validateRentalOnboardingSeed(seed) {
   for (const reservation of seed.reservations) {
-    const property = seed.properties.find((p) => p.listing.slug === reservation.listingSlug);
+    const property = seed.properties.find((p2) => p2.listing.slug === reservation.listingSlug);
     if (!property) throw new Error("A stay references an unknown listing.");
     if (reservation.nights < property.listing.minimumStay || reservation.nights > property.listing.maximumStay) throw new Error(`${property.listing.title}: sample stay length must fit the configured minimum and maximum stay.`);
     if (reservation.adults + reservation.children > property.unit.maxGuests) throw new Error(`${property.listing.title}: sample guests exceed the configured capacity.`);
@@ -13964,12 +14230,12 @@ function rentalOnboardingPlan(seed) {
     item("business", "settings", seed.settings.name),
     item("business", seed.hostOrganization.id, seed.hostOrganization.name),
     ...seed.amenities.map((a) => item("amenities", a.id, a.name)),
-    ...seed.properties.map((p) => item("properties", p.id, p.name)),
-    ...seed.properties.map((p) => item("accommodations", p.unit.id, `${p.unit.name} \xB7 ${p.listing.title}`)),
+    ...seed.properties.map((p2) => item("properties", p2.id, p2.name)),
+    ...seed.properties.map((p2) => item("accommodations", p2.unit.id, `${p2.unit.name} \xB7 ${p2.listing.title}`)),
     item("policies", seed.cancellationPolicy.id, seed.cancellationPolicy.name),
-    ...seed.properties.map((p) => item("policies", `${p.listing.id}:rules`, `${p.listing.title} house rules`)),
-    ...seed.properties.map((p) => item("rates", `${p.listing.id}:rates`, `${p.listing.title} \xB7 ${new Intl.NumberFormat("en-US", { style: "currency", currency: seed.settings.currencyCode }).format(p.listing.baseNightlyRateCents / 100)}/night`)),
-    ...seed.properties.map((p) => item("availability", `${p.listing.id}:calendar`, `${p.listing.title} calendar`)),
+    ...seed.properties.map((p2) => item("policies", `${p2.listing.id}:rules`, `${p2.listing.title} house rules`)),
+    ...seed.properties.map((p2) => item("rates", `${p2.listing.id}:rates`, `${p2.listing.title} \xB7 ${new Intl.NumberFormat("en-US", { style: "currency", currency: seed.settings.currencyCode }).format(p2.listing.baseNightlyRateCents / 100)}/night`)),
+    ...seed.properties.map((p2) => item("availability", `${p2.listing.id}:calendar`, `${p2.listing.title} calendar`)),
     ...seed.calendarBlocks.map((b) => item("availability", b.id, b.notes)),
     ...seed.guests.map((g) => item("workflows", g.id, g.name)),
     item("workflows", seed.paymentProvider.id, seed.paymentProvider.name),
@@ -14279,7 +14545,7 @@ function createOrReuseDatabase(prisma) {
 }
 
 // features/keystone/security/internalIdentity.ts
-var import_node_crypto29 = require("node:crypto");
+var import_node_crypto30 = require("node:crypto");
 
 // features/keystone/lib/internal-origin.ts
 function normalizeBackendOrigin(value) {
@@ -14829,11 +15095,12 @@ function configuredStorefrontOrigin() {
   }
 }
 function onboardingMarketplaceSettings(seed) {
-  const { logoColor, ...settings } = seed.settings;
+  const { logoColor, logoIcon, ...settings } = seed.settings;
   return {
     id: 1,
     ...settings,
-    logoIcon: sanitizeStoreLogoSvg(DEFAULT_STORE_LOGO_ICON),
+    // The template's own mark (Housekind's gable), falling back to the library default.
+    logoIcon: sanitizeStoreLogoSvg(logoIcon || "") || sanitizeStoreLogoSvg(DEFAULT_STORE_LOGO_ICON),
     logoColor: normalizeStoreLogoColor(logoColor ?? DEFAULT_LIBRARY_LOGO_COLOR)
   };
 }
@@ -14843,7 +15110,7 @@ function onboardingHostOrganization(seed, run) {
   return origin ? { ...host, website: origin, canonicalUrl: origin } : host;
 }
 async function setupRun(prisma, seed) {
-  const fingerprint = import_node_crypto30.default.createHash("sha256").update(JSON.stringify(seed)).digest("hex");
+  const fingerprint = import_node_crypto31.default.createHash("sha256").update(JSON.stringify(seed)).digest("hex");
   const host = await prisma.hostOrganization.findUnique({ where: { id: seed.hostOrganization.id }, select: { id: true, onboardingAnchorDate: true, onboardingFingerprint: true } });
   if (host?.onboardingAnchorDate) {
     if (host.onboardingFingerprint && host.onboardingFingerprint !== fingerprint) {
@@ -14856,7 +15123,7 @@ async function setupRun(prisma, seed) {
   return run;
 }
 async function assertSavedRun(prisma, seed) {
-  const fingerprint = import_node_crypto30.default.createHash("sha256").update(JSON.stringify(seed)).digest("hex");
+  const fingerprint = import_node_crypto31.default.createHash("sha256").update(JSON.stringify(seed)).digest("hex");
   const host = await prisma.hostOrganization.findUnique({ where: { id: seed.hostOrganization.id }, select: { onboardingFingerprint: true } });
   if (!host?.onboardingFingerprint) throw new Error("No saved setup run was found for this configuration. Run setup to save it first.");
   if (host.onboardingFingerprint !== fingerprint) throw new Error("This configuration differs from the setup that was saved. Finish with the original choices, or review the saved records.");
@@ -14912,7 +15179,7 @@ async function verifyRentalItem(db, seed, operationId) {
   if (!operation) throw new Error("Unknown onboarding item.");
   const hostOrganizationId = seed.hostOrganization.id;
   const owned = (model, id2, extra = {}) => requireRecord(db, model, id2, { hostOrganizationId, ...extra });
-  const property = seed.properties.find((p) => [p.id, p.unit.id, `${p.listing.id}:rules`, `${p.listing.id}:rates`, `${p.listing.id}:calendar`].includes(operationId));
+  const property = seed.properties.find((p2) => [p2.id, p2.unit.id, `${p2.listing.id}:rules`, `${p2.listing.id}:rates`, `${p2.listing.id}:calendar`].includes(operationId));
   if (operationId === "settings") {
     const settings = await requireRecord(db, "marketplaceSettings", 1, { currencyCode: seed.settings.currencyCode });
     if (!settings.name?.trim() || !sanitizeStoreLogoSvg(settings.logoIcon || "")) throw new Error("Store settings need a name and a logo before setup can finish.");
@@ -15027,7 +15294,7 @@ async function createItem(db, seed, run, userId, operationId, canManageGlobalSet
   }
   if (operation.section === "amenities") return ensure("amenity", seed.amenities.find((a) => a.id === operationId));
   if (operationId === seed.cancellationPolicy.id) return ensure("cancellationPolicy", { ...seed.cancellationPolicy, hostOrganizationId });
-  const property = seed.properties.find((p) => [p.id, p.unit.id, `${p.listing.id}:rules`, `${p.listing.id}:rates`].includes(operationId));
+  const property = seed.properties.find((p2) => [p2.id, p2.unit.id, `${p2.listing.id}:rules`, `${p2.listing.id}:rates`].includes(operationId));
   if (property) return seedProperties(db, { ...seed, properties: [property] }, operation.section);
   if (operation.section === "availability") {
     if (operationId.endsWith(":calendar")) return;
@@ -15372,7 +15639,6 @@ function extendGraphqlSchema(baseSchema) {
         "Null when a recovered receipt's agreement link was reissued, revoked or expired since booking."
         agreementToken: String
         recovered: Boolean
-        testMode: Boolean
       }
 
       type CancelStayQuoteResult {
@@ -15545,6 +15811,7 @@ function extendGraphqlSchema(baseSchema) {
         ): JSON!
         importListingCalendar(channelConnectionId: ID!, listingId: ID!, calendarText: String!, sourceLabel: String): JSON!
         exportListingCalendar(listingId: ID!): JSON!
+        refreshCalendarSubscriptions(force: Boolean): JSON!
         exportHostArchive(hostOrganizationId: ID!): JSON!
         refundStayPayment(paymentId: ID!, refundId: ID, operationKey: String!, amountCents: Int!, reason: String, confirmFundsReturned: Boolean!, manualEvidenceReference: String!): JSON!
         transitionSecurityDeposit(depositId: ID!, transition: String!, amountCents: Int, reference: String, confirmEvidence: Boolean, operationKey: String): JSON!
@@ -15567,12 +15834,12 @@ function extendGraphqlSchema(baseSchema) {
         hostOperationsReport
       },
       Mutation: {
-        quoteStay,
-        createStayReservation,
+        quoteStay: guestFacing(quoteStay),
+        createStayReservation: guestFacing(createStayReservation),
         recoverStayCheckout,
         cancelStayQuote,
-        requestStayCancellation,
-        signStayAgreement,
+        requestStayCancellation: guestFacing(requestStayCancellation),
+        signStayAgreement: guestFacing(signStayAgreement),
         transitionStayReservation,
         reassignStayReservation,
         amendConfirmedStay,
@@ -15585,6 +15852,7 @@ function extendGraphqlSchema(baseSchema) {
         createOperationsTask: createPropertyTask,
         transitionPropertyTask,
         importListingCalendar,
+        refreshCalendarSubscriptions,
         exportListingCalendar,
         exportHostArchive,
         refundStayPayment,
@@ -15617,37 +15885,13 @@ var transport2 = (0, import_nodemailer2.createTransport)({
   }
 });
 function passwordResetEmail({ url }) {
-  const backgroundColor = "#f9f9f9";
-  const textColor = "#444444";
-  const mainBackgroundColor = "#ffffff";
-  const buttonBackgroundColor = "#346df1";
-  const buttonBorderColor = "#346df1";
-  const buttonTextColor = "#ffffff";
-  return `
-    <body style="background: ${backgroundColor};">
-      <table width="100%" border="0" cellspacing="20" cellpadding="0" style="background: ${mainBackgroundColor}; max-width: 600px; margin: auto; border-radius: 10px;">
-        <tr>
-          <td align="center" style="padding: 10px 0px 0px 0px; font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: ${textColor};">
-            Please click below to reset your password
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding: 20px 0;">
-            <table border="0" cellspacing="0" cellpadding="0">
-              <tr>
-                <td align="center" style="border-radius: 5px;" bgcolor="${buttonBackgroundColor}"><a href="${url}" target="_blank" style="font-size: 18px; font-family: Helvetica, Arial, sans-serif; color: ${buttonTextColor}; text-decoration: none; border-radius: 5px; padding: 10px 20px; border: 1px solid ${buttonBorderColor}; display: inline-block; font-weight: bold;">Reset Password</a></td>
-              </tr>
-            </table>
-          </td>
-        </tr>
-        <tr>
-          <td align="center" style="padding: 0px 0px 10px 0px; font-size: 16px; line-height: 22px; font-family: Helvetica, Arial, sans-serif; color: ${textColor};">
-            If you did not request this email you can safely ignore it.
-          </td>
-        </tr>
-      </table>
-    </body>
-  `;
+  return emailLayout({
+    preheader: "Use this link to choose a new password.",
+    title: "Reset your password",
+    body: `${emailParagraph("We received a request to reset the password for your account. Use the button below to choose a new one.")}
+${emailButton("Reset password", url)}
+${emailMuted("If you did not request this, you can safely ignore this email. Your password will not change.")}`
+  });
 }
 async function sendPasswordResetEmail(resetToken, to, baseUrl, audience = "dashboard") {
   const frontendUrl = baseUrl || getBaseUrlForEmails();
@@ -15670,8 +15914,8 @@ function createKeystoneSessionConfig(secret) {
 }
 
 // features/keystone/security/graphql-limits.ts
-var import_node_crypto31 = require("node:crypto");
-var import_graphql4 = require("graphql");
+var import_node_crypto32 = require("node:crypto");
+var import_graphql5 = require("graphql");
 var MAX_GRAPHQL_LIST_TAKE = 5001;
 var GRAPHQL_LIST_MAX_TAKE_OVERRIDES = {
   ListingMedia: 100,
@@ -15709,7 +15953,7 @@ function parseStorageEndpoint(value) {
 }
 
 // features/keystone/database-url.ts
-var POOL_SIZES = { web: 15, worker: 5 };
+var POOL_SIZES = { web: 5, worker: 2 };
 var OVERRIDE_ENV = {
   web: "DATABASE_CONNECTION_LIMIT",
   worker: "DATABASE_CONNECTION_LIMIT_WORKER"
@@ -15722,9 +15966,15 @@ function pooledDatabaseUrl(url, role = "web") {
   } catch {
     return url;
   }
-  if (parsed.searchParams.has("connection_limit")) return url;
+  if (!parsed.searchParams.has("statement_cache_size")) parsed.searchParams.set("statement_cache_size", "0");
+  let options = parsed.searchParams.get("options") ?? "";
+  if (!/\bjit\s*=/.test(options)) options = `${options} -c jit=off`.trim();
+  if (!/\bidle_session_timeout\s*=/.test(options)) options = `${options} -c idle_session_timeout=60000`.trim();
+  parsed.searchParams.set("options", options);
+  if (!parsed.searchParams.has("max_idle_connection_lifetime")) parsed.searchParams.set("max_idle_connection_lifetime", "30");
+  if (!parsed.searchParams.has("pool_timeout")) parsed.searchParams.set("pool_timeout", "20");
   const override = Number(process.env[OVERRIDE_ENV[role]]);
-  parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role]));
+  if (!parsed.searchParams.has("connection_limit")) parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role]));
   return parsed.toString();
 }
 

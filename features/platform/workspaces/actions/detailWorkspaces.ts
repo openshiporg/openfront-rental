@@ -121,7 +121,7 @@ export async function getAgreementDetailWorkspace(id: string) {
     id agreementNumber title status signerEmail signatureName signedAt signingTokenExpiresAt signingTokenRevokedAt termsSnapshot signatureEvidence createdAt updatedAt
     guest { id name email verificationStatus }
     cancellationPolicy { id name }
-    reservation { id confirmationCode status paymentStatus testMode fixtureOrigin checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode listing { id title } conversation { id } }
+    reservation { id confirmationCode status paymentStatus fixtureOrigin checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode listing { id title } conversation { id } }
   } }`, { id });
 }
 
@@ -178,7 +178,7 @@ export async function getPaymentDetailWorkspace(id: string) {
     processedBy { id name }
     paymentProvider { id name code isInstalled }
     guest { id name email verificationStatus }
-    reservation { id confirmationCode status paymentStatus testMode fixtureOrigin totalAmountCents amountPaidCents currencyCode listing { id title } guest { id name } }
+    reservation { id confirmationCode status paymentStatus fixtureOrigin totalAmountCents amountPaidCents currencyCode listing { id title } guest { id name } }
     refundsCount
     openRefunds: refunds(where: { status: { in: ["pending", "processing", "failed"] } }, orderBy: [{ createdAt: asc }, { id: asc }], take: 100) { id refundNumber status reason amountCents currencyCode providerRefundId processedAt createdAt }
     refunds(where: { status: { notIn: ["pending", "processing", "failed"] } }, orderBy: [{ createdAt: desc }, { id: desc }], take: 50) { id refundNumber status reason amountCents currencyCode providerRefundId processedAt createdAt }
@@ -194,7 +194,7 @@ export async function getPayoutDetailWorkspace(id: string) {
     id payoutNumber status currencyCode grossAmountCents platformFeeCents managerFeeCents refundAmountCents netAmountCents providerPayoutId scheduledAt paidAt data createdAt updatedAt
     propertyOwner { id ownerNumber displayName companyName email status payoutSchedule }
     ownerStatement { id statementNumber status currencyCode periodStart periodEnd grossRevenueCents ownerEarningsCents balanceDueCents paidReference sampleLinesCount: linesCount(where: { reservation: { fixtureOrigin: { not: { equals: null } } } }) }
-    reservation { id confirmationCode status fixtureOrigin testMode checkInDate checkOutDate listing { id title property { id name } } guest { id name } }
+    reservation { id confirmationCode status fixtureOrigin checkInDate checkOutDate listing { id title property { id name } } guest { id name } }
   } }`, { id });
 }
 

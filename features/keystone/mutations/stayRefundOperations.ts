@@ -28,12 +28,12 @@ async function lockPaymentScope(tx: any, payment: { id: string; reservationId?: 
 export async function reconcileReservationLedger(tx: any, reservationId?: string | null) {
   if (!reservationId) return;
   const [reservation, payments, refunds] = await Promise.all([
-    tx.reservation.findUnique({ where: { id: reservationId }, select: { id: true, totalAmountCents: true, currencyCode: true, testMode: true } }),
+    tx.reservation.findUnique({ where: { id: reservationId }, select: { id: true, totalAmountCents: true, currencyCode: true } }),
     tx.payment.findMany({ where: { reservationId }, select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true } }),
     tx.refund.findMany({ where: { reservationId }, select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true } }),
   ]);
   if (!reservation) return;
-  const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+  const reconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
   await tx.reservation.update({
     where: { id: reservationId },
     data: {
@@ -76,7 +76,7 @@ const ORIGIN_OWED_LIABILITIES = ['reservation_amendment', 'overpayment_review'];
  */
 async function assertExcessFundsCovered(tx: any, reservationId: string | null | undefined, refundId: string, newAmountCents: number) {
   if (!reservationId) return;
-  const reservation = await tx.reservation.findUnique({ where: { id: reservationId }, select: { status: true, totalAmountCents: true, currencyCode: true, testMode: true } });
+  const reservation = await tx.reservation.findUnique({ where: { id: reservationId }, select: { status: true, totalAmountCents: true, currencyCode: true } });
   if (!reservation) return;
   if (['cancelled', 'no_show'].includes(reservation.status || '')) {
     const current = await tx.refund.findUnique({ where: { id: refundId }, select: { amountCents: true, reason: true, data: true } });
@@ -90,7 +90,7 @@ async function assertExcessFundsCovered(tx: any, reservationId: string | null | 
     tx.payment.findMany({ where: { reservationId }, select: { id: true, status: true, amountCents: true, refundedAmountCents: true, currencyCode: true, provider: true, data: true } }),
     tx.refund.findMany({ where: { reservationId }, select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true } }),
   ]);
-  const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode, testMode: reservation.testMode === true });
+  const evidence = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: reservation.currencyCode });
   const current = refunds.find((item: any) => item.id === refundId);
   // The total after this change: a reversed concession credit adds back to it.
   const currentRefund = await tx.refund.findUnique({ where: { id: refundId }, select: { amountCents: true, data: true } });

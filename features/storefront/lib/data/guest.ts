@@ -19,7 +19,6 @@ export type GuestAccount = {
     totalAmountCents: number;
     amountPaidCents: number;
     currencyCode: string;
-    testMode: boolean;
     /** Whether the home's local checkout (time, or the whole day when unknown) has passed. */
     checkoutPassed?: boolean;
     checkoutTimeKnown?: boolean;

@@ -2,7 +2,7 @@ import { GraphQLError } from 'graphql';
 import { safeHostCommandMessage } from '../utils/hostCommandError';
 import { assertHostOrganizationAccess } from '../utils/hostOrganizationAccess';
 import { createReservationTasksForTransition } from '../utils/reservationTaskAutomation';
-import { isTestTender, reconcileReservationPaymentEvidence, reservationPaymentStatus } from '../utils/paymentReconciliation';
+import { reconcileReservationPaymentEvidence, reservationPaymentStatus } from '../utils/paymentReconciliation';
 import { createUncoveredRefundReviewLiabilities } from '../utils/refundReviewLiabilities';
 import { findAccommodationUnitCapacityConflict, lockAccommodationUnitCapacity, lockListingCapacity } from '../utils/reservationAllocation';
 import { closeStayObligations, propertyLocalDate } from '../utils/stayClosure';
@@ -90,11 +90,10 @@ export async function operateStayReservation(
           select: { id: true, paymentId: true, status: true, amountCents: true, currencyCode: true },
         }),
       ]);
-      paymentReconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode, testMode: locked.testMode === true });
+      paymentReconciliation = reconcileReservationPaymentEvidence({ payments, refunds, currencyCode: locked.currencyCode });
       const review = await createUncoveredRefundReviewLiabilities(tx, {
         reservation: locked,
-        // Liabilities are allocated only to tender of the booking's own mode.
-        payments: payments.filter((payment: any) => isTestTender(payment) === (locked.testMode === true)),
+        payments,
         refunds,
         netPaidCents: paymentReconciliation.netPaidCents,
         reason: args.transition === 'cancel' ? 'host_cancellation' : 'stay_issue',
@@ -108,8 +107,7 @@ export async function operateStayReservation(
 
     // Reopening a checked-out stay needs its full dates held again. An early departure
     // may have released nights that were since booked or blocked.
-    // A test booking holds no dates, so reopening it restores none.
-    if (args.transition === 'reopen' && !locked.testMode) {
+    if (args.transition === 'reopen') {
       const blocks = await tx.calendarBlock.findMany({
         where: { reservationId: locked.id, reason: 'reservation' },
         orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],

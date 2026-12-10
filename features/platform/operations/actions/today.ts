@@ -5,7 +5,7 @@ import { OPERATIONAL_PROPERTY_SELECTION, operationalLocalToday } from '@/feature
 import { zonedTodayIso } from '@/features/keystone/utils/stayBookingRules';
 import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
 
-const STAY = `id confirmationCode status paymentStatus testMode fixtureOrigin checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode guest { name } listing { title property { name timezone } } ${OPERATIONAL_PROPERTY_SELECTION}`;
+const STAY = `id confirmationCode status paymentStatus fixtureOrigin checkInDate checkOutDate totalAmountCents amountPaidCents currencyCode guest { name } listing { title property { name timezone } } ${OPERATIONAL_PROPERTY_SELECTION}`;
 const PREVIEW = 25;
 const REFUND_TOTAL_LIMIT = 500;
 const CONVERSATION_PREVIEW = 50;

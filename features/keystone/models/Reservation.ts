@@ -1,6 +1,6 @@
 import { list } from '@keystone-6/core';
 import { denyAll } from '@keystone-6/core/access';
-import { checkbox, integer, json, relationship, select, text, timestamp } from '@keystone-6/core/fields';
+import { integer, json, relationship, select, text, timestamp } from '@keystone-6/core/fields';
 
 import { isSignedIn, permissions, rules } from '../access';
 import { trackingFields } from './trackingFields';
@@ -47,14 +47,6 @@ export const Reservation = list({
         { label: 'No-show', value: 'no_show' },
       ],
       defaultValue: 'pending',
-    }),
-    testMode: checkbox({
-      defaultValue: false,
-      access: { create: denyAll, update: denyAll },
-      ui: {
-        description: 'Set on bookings made before checkout became card-only. New bookings are never marked; marked ones hold no dates and stay out of statements and reports.',
-        itemView: { fieldMode: 'read' }, createView: { fieldMode: 'hidden' },
-      },
     }),
     paymentStatus: select({
       type: 'string',
