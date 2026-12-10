@@ -124,8 +124,11 @@ var rules = {
     if (session.data.role?.canEditOtherPeople || session.data.role?.canManagePeople) return true;
     return { id: { equals: session.itemId } };
   },
+  // An active member reads their own host organization whatever their role: payment, payout and
+  // reservation actions all resolve the stay's organization first, so an accountant (no property
+  // permissions) must be able to see the organization they work for. Non-members see none.
   canReadHostOrganizations: ({ session }) => {
-    if (!session || !session.data.role?.canReadProperties) return false;
+    if (!session) return false;
     if (isPlatformAdministrator(session)) return true;
     return {
       memberships: {
