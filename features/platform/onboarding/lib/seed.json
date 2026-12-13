@@ -15,7 +15,7 @@
     "defaultMapLongitude": -78.4,
     "accentHue": 155,
     "logoColor": "266",
-    "logoIcon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"100%\" height=\"100%\" fill=\"none\"><rect width=\"48\" height=\"48\" rx=\"13\" fill=\"#423399\"/><path d=\"M13.5 35V22.6L24 13.5l10.5 9.1V35z\" stroke=\"#FBF8F2\" stroke-width=\"3.4\" stroke-linejoin=\"round\"/><path d=\"M20.6 35v-5.2a3.4 3.4 0 0 1 6.8 0V35\" stroke=\"#FBF8F2\" stroke-width=\"3.4\" stroke-linejoin=\"round\"/></svg>",
+    "logoIcon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 48 48\" width=\"100%\" height=\"100%\" fill=\"none\"><rect width=\"48\" height=\"48\" rx=\"13\" fill=\"#474382\"/><path d=\"M12 35V22.5L24 12l12 10.5V35z\" fill=\"#F2FAF5\"/><rect x=\"29\" y=\"13\" width=\"4\" height=\"8\" fill=\"#F2FAF5\"/><path d=\"M20.5 35v-6a3.5 3.5 0 0 1 7 0v6z\" fill=\"#474382\"/></svg>",
     "isPublished": true
   },
   "hostOrganization": {

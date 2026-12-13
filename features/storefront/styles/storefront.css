@@ -32,6 +32,7 @@
   --stay-shadow: 0 1px 2px oklch(25% .03 var(--stay-brand-hue) / .05), 0 10px 30px -12px oklch(25% .03 var(--stay-brand-hue) / .16);
   --stay-shadow-lg: 0 2px 6px oklch(25% .03 var(--stay-brand-hue) / .06), 0 28px 60px -20px oklch(25% .03 var(--stay-brand-hue) / .28);
   --stay-display: var(--font-stay-display), 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --stay-signature: var(--font-stay-signature), 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --stay-body: var(--font-geist-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --stay-ease: cubic-bezier(.2, .7, .2, 1);
   --stay-header-h: 4.25rem;
@@ -41,17 +42,19 @@
   min-height: 100vh; color-scheme: light; background: var(--stay-paper); color: var(--stay-ink);
   font-family: var(--stay-body); font-size: 1rem; line-height: 1.6; font-feature-settings: 'ss01', 'cv11';
   -webkit-font-smoothing: antialiased;
+  /* Young Serif ships one roman weight: never fake a bold or an italic of it. */
+  font-synthesis: none;
 }
 .stay-root *, .stay-root *::before, .stay-root *::after { box-sizing: border-box; }
 /* :where keeps this reset at class weight, so component rules below can still set a top margin. */
 .stay-root :where(h1, h2, h3, h4, p, figure, dl, dd, ol, ul, blockquote) { margin-top: 0; }
 .stay-root :is(h1, h2, h3) { text-wrap: balance; }
 .stay-root p { text-wrap: pretty; }
-.stay-root :is(h1, h2) { font-family: var(--stay-display); font-weight: 400; font-variation-settings: 'SOFT' 50; letter-spacing: -.022em; line-height: 1.04; font-optical-sizing: auto; }
+.stay-root :is(h1, h2) { font-family: var(--stay-display); font-weight: 400; letter-spacing: -.022em; line-height: 1.06; }
 .stay-root h1 { font-size: clamp(2.5rem, 5.2vw, 4.4rem); margin-bottom: .9rem; }
 .stay-root h2 { font-size: clamp(1.75rem, 3vw, 2.5rem); margin-bottom: .9rem; }
 .stay-root h3 { font-size: 1rem; line-height: 1.35; font-weight: 650; letter-spacing: -.005em; margin-bottom: .45rem; }
-.stay-root :is(h1, h2) em { font-style: italic; color: var(--stay-accent-ink); }
+.stay-root :is(h1, h2) em { font-style: normal; color: var(--stay-accent-ink); }
 .stay-root a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
 .stay-root :is(button, input, select, textarea) { font: inherit; letter-spacing: inherit; }
 .stay-root :is(button, a, input, textarea, select, summary, [tabindex]):focus-visible { outline: 3px solid var(--stay-focus); outline-offset: 3px; }
@@ -117,7 +120,7 @@
 /* ── Header & navigation ────────────────────────────────── */
 .stay-header { position: sticky; top: 0; z-index: 40; background: var(--stay-paper); border-bottom: 1px solid var(--stay-line); box-shadow: 0 1px 0 color-mix(in oklch, var(--stay-line) 60%, transparent); }
 .stay-header-inner { display: flex; align-items: center; gap: 1.25rem; height: var(--stay-header-h); }
-.stay-wordmark { display: inline-flex; align-items: center; gap: .55rem; margin-right: auto; font-family: var(--stay-display); font-size: 1.55rem; font-weight: 600; font-variation-settings: 'SOFT' 100, 'opsz' 48; letter-spacing: -.02em; line-height: 1; text-decoration: none; white-space: nowrap; color: var(--stay-ink); }
+.stay-wordmark { display: inline-flex; align-items: center; gap: .55rem; margin-right: auto; font-family: var(--stay-display); font-size: 1.55rem; font-weight: 400; letter-spacing: 0; line-height: 1; text-decoration: none; white-space: nowrap; color: var(--stay-ink); }
 .stay-wordmark-mark { display: block; flex-shrink: 0; width: 1.75rem; height: 1.75rem; overflow: hidden; }
 .stay-wordmark-mark svg { display: block; width: 100%; height: 100%; }
 .stay-desktop-nav { display: flex; align-items: center; gap: .25rem; }
@@ -152,7 +155,7 @@
 .stay-footer a { color: oklch(96% .01 85); text-decoration: none; }
 .stay-footer a:hover { text-decoration: underline; }
 .stay-footer-top { display: grid; grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); gap: 2.5rem; }
-.stay-footer-wordmark { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; font-family: var(--stay-display); font-size: clamp(2.25rem, 4vw, 3.25rem); font-weight: 600; font-variation-settings: 'SOFT' 100, 'opsz' 72; letter-spacing: -.02em; line-height: 1; color: oklch(97% .01 85); }
+.stay-footer-wordmark { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; font-family: var(--stay-display); font-size: clamp(2.25rem, 4vw, 3.25rem); font-weight: 400; letter-spacing: -.01em; line-height: 1; color: oklch(97% .01 85); }
 .stay-footer-brand p:not(.stay-footer-wordmark) { max-width: 32ch; font-size: .92rem; color: oklch(78% .02 var(--stay-brand-hue)); }
 .stay-footer-col { display: grid; align-content: start; gap: .1rem; }
 .stay-footer-col a { display: flex; align-items: center; min-height: 2.75rem; font-size: .92rem; }
@@ -422,7 +425,7 @@
 .stay-check:has(input:checked) { border-color: var(--stay-accent-tint); background: var(--stay-accent-soft); }
 .stay-root .stay-check input { flex: none; width: 1.2rem; height: 1.2rem; margin: .1rem 0 0; accent-color: var(--stay-accent); }
 .stay-signature-preview { display: grid; place-items: center; min-height: 5rem; padding: 1rem; border: 1px dashed var(--stay-line-strong); border-radius: var(--stay-r); background: var(--stay-paper); }
-.stay-signature-preview span { font-family: var(--stay-display); font-style: italic; font-size: 1.9rem; line-height: 1.1; color: var(--stay-accent-ink); text-align: center; }
+.stay-signature-preview span { font-family: var(--stay-signature); font-style: italic; font-size: 1.9rem; line-height: 1.1; color: var(--stay-accent-ink); text-align: center; }
 
 /* ── Checkout ───────────────────────────────────────────── */
 .stay-checkout-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(21rem, 26rem); gap: clamp(2rem, 5vw, 5rem); align-items: start; }
@@ -524,7 +527,7 @@
 .stay-signature-card { position: sticky; top: calc(var(--stay-header-h) + 1.25rem); }
 .stay-signature-card h2 { font-size: 1.6rem; }
 .stay-signed { display: grid; gap: .25rem; padding: 1.25rem; border-radius: var(--stay-r-lg); background: var(--stay-ok-soft); color: var(--stay-ok); }
-.stay-signed .stay-signature-name { font-family: var(--stay-display); font-style: italic; font-size: 1.9rem; line-height: 1.15; color: var(--stay-ink); }
+.stay-signed .stay-signature-name { font-family: var(--stay-signature); font-style: italic; font-size: 1.9rem; line-height: 1.15; color: var(--stay-ink); }
 
 /* ── Collections, compare, help, entry ──────────────────── */
 .stay-collection-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }

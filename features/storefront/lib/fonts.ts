@@ -1,15 +1,24 @@
-import { Fraunces } from 'next/font/google';
+import { Fraunces, Young_Serif } from 'next/font/google';
 
 /**
  * Brand display face for customer surfaces only (wordmark and headings); the dashboard keeps Geist.
- * Fraunces' soft optical sizes read warm and settled at headline size and stay crisp in the 1.4rem wordmark.
+ * Young Serif is the Housekind wordmark face (owner pick A, card #181): a sturdy, warm serif with a
+ * single regular weight and no italic, so the storefront CSS turns off synthetic bold and italic.
  */
-const display = Fraunces({
+const display = Young_Serif({
   subsets: ['latin'],
-  style: ['normal', 'italic'],
-  axes: ['opsz', 'SOFT'],
+  weight: '400',
   variable: '--font-stay-display',
   display: 'swap',
 });
 
-export const storefrontFontClass = display.variable;
+/** A signed guest name still reads as a signature: Fraunces italic, only on agreement and trip pages. */
+const signature = Fraunces({
+  subsets: ['latin'],
+  style: ['italic'],
+  variable: '--font-stay-signature',
+  display: 'swap',
+  preload: false,
+});
+
+export const storefrontFontClass = `${display.variable} ${signature.variable}`;
