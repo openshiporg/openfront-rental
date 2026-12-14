@@ -23,6 +23,7 @@ export async function StaySearchPage({ searchParams }: { searchParams?: Promise<
   const results = response.results;
   const lastPageOffset = totalCount > 0 ? Math.floor((totalCount - 1) / 12) * 12 : 0;
   const query = searchQuery(params);
+  const collectionQuery = searchQuery(params, { offset: '', collection: '' });
   const copy = searchResultCopy({ totalCount, error: response.error, checkIn: input.checkIn, checkOut: input.checkOut });
   const without = (updates: Record<string, string>) => `/search?${searchQuery(params, { ...updates, offset: '' })}`;
   const chips = [
@@ -34,12 +35,9 @@ export async function StaySearchPage({ searchParams }: { searchParams?: Promise<
   ].filter(Boolean) as { label: string; href: string }[];
 
   return <StorefrontShell activeNav="search"><main id="stay-main" className="stay-shell stay-search-page">
-    <header className="stay-page-head stay-page-head-split">
-      <div>
-        <p className="stay-overline">Every published home</p>
-        <h1>Find your <em>place</em></h1>
-      </div>
-      <p>Room for your people and a setting that feels right. Add dates to see each home’s total for your stay.</p>
+    <header className="stay-catalog-head">
+      <h1>Find a stay</h1>
+      <Link className="stay-text-link" href={collectionQuery ? `/collections?${collectionQuery}` : '/collections'}>Browse collections</Link>
     </header>
     <SearchForm params={params} />
     {chips.length ? (

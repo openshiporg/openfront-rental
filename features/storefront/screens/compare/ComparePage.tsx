@@ -20,6 +20,11 @@ export async function ComparePage({ searchParams }: { searchParams?: Promise<Sea
   const query = searchQuery(params, { offset: '' });
   const responses = await Promise.all(slugs.map(slug => getPublicStay(slug)));
   const stays = responses.flatMap(response => response.stay ? [response.stay] : []);
+  const loadFailed = responses.some(response => response.error);
+  const picks = new URLSearchParams(query);
+  const selection = loadFailed ? slugs : stays.map(stay => stay.slug);
+  for (const slug of selection) picks.append('home', slug);
+  const resultsHref = picks.size ? `/search?${picks}` : '/search';
   const checkIn = single(params.checkIn);
   const checkOut = single(params.checkOut);
   const dated = Boolean(checkIn && checkOut);
@@ -28,26 +33,35 @@ export async function ComparePage({ searchParams }: { searchParams?: Promise<Sea
   const datesLabel = dated && isIsoDate(checkIn) && isIsoDate(checkOut) && checkOut > checkIn ? rangeLabel(locale, checkIn, checkOut) : `${checkIn} → ${checkOut}`;
 
   return <StorefrontShell activeNav="search"><main id="stay-main" className="stay-shell">
-    <nav className="stay-breadcrumb" aria-label="Breadcrumb"><Link href={`/search${query ? `?${query}` : ''}`}><ArrowLeft size={13} aria-hidden="true" /> Back to your search</Link></nav>
+    <nav className="stay-breadcrumb" aria-label="Breadcrumb"><Link href={resultsHref}><ArrowLeft size={13} aria-hidden="true" /> Back to your search</Link></nav>
     <header className="stay-page-head stay-page-head-split">
       <div>
         <p className="stay-overline">Side by side</p>
         <h1>Find the <em>right fit</em></h1>
       </div>
-      <p>Compare the space, the house notes, and the price for your dates. Your chosen dates and guests travel with you.</p>
+      {stays.length === 1 ? <Link className="stay-button" href={resultsHref}>Choose another home</Link>
+        : <p>Compare the space, the house notes, and the price for your dates.</p>}
     </header>
 
-    {/* Only a compare URL that names homes is the selection; a bare visit leaves it untouched. */}
-    {slugs.length ? <CompareSelectionSync slugs={stays.map(stay => stay.slug)} /> : null}
-    {!stays.length
-      ? <div className="stay-empty"><h2>Choose a few homes first.</h2><p>Select up to three homes from the search results to compare them here.</p><Link className="stay-button" href={`/search?${query}`}>Find homes to compare</Link></div>
-      : <>
-          {stays.length < slugs.length ? <p role="status" className="stay-alert stay-alert-warn">Some selected homes are no longer available to view.</p> : null}
+    {/* Removing the last home must clear tab storage, unlike a bare footer visit. */}
+    {loadFailed ? <div className="stay-alert stay-alert-warn" role="alert">
+      <p>Some homes couldn’t be loaded. <a href={`/compare?${picks}`}>Try again</a></p>
+    </div> : null}
+    {!loadFailed && (slugs.length || single(params.cleared) === '1') ? <CompareSelectionSync slugs={selection} /> : null}
+    {!stays.length && !loadFailed ? <div className="stay-empty">
+      <h2>{slugs.length ? 'These homes are no longer listed.' : 'Choose a few homes first.'}</h2>
+      <p>Select up to three homes from the search results to compare them here.</p>
+      <Link className="stay-button" href={resultsHref}>Find homes to compare</Link>
+    </div> : null}
+    {stays.length ? <>
+          {!loadFailed && stays.length < slugs.length ? <p role="status" className="stay-alert stay-alert-warn">Some selected homes are no longer available to view.</p> : null}
           {previews?.error ? <p role="alert" className="stay-alert stay-alert-warn">Date prices couldn’t be loaded. You can still compare the home details.</p> : null}
           <div className="stay-compare-grid" style={{ '--stay-compare-count': stays.length } as CSSProperties}>
             {stays.map(stay => {
               const preview = previews?.results.find(item => item.id === stay.id);
-              const rest = slugs.filter(slug => slug !== stay.slug);
+              const remaining = new URLSearchParams(query);
+              for (const slug of selection) if (slug !== stay.slug) remaining.append('home', slug);
+              if (!remaining.has('home')) remaining.set('cleared', '1');
               return (
                 <section key={stay.id} className="stay-compare-col" aria-label={stay.title}>
                   <StayCard locale={locale} stay={preview || stay} searchQuery={query} />
@@ -62,12 +76,12 @@ export async function ComparePage({ searchParams }: { searchParams?: Promise<Sea
                   </dl>
                   <div className="stay-compare-actions">
                     <Link className="stay-button stay-button-block" href={`/stays/${encodeURIComponent(stay.slug)}?${query}`}>View dates & price</Link>
-                    <Link className="stay-remove-link" href={`/compare?${query}${rest.length ? `&${rest.map(slug => `home=${encodeURIComponent(slug)}`).join('&')}` : ''}`}><X size={14} aria-hidden="true" />Remove from comparison</Link>
+                    <Link className="stay-remove-link" href={`/compare?${remaining}`}><X size={14} aria-hidden="true" />Remove from comparison</Link>
                   </div>
                 </section>
               );
             })}
           </div>
-        </>}
+        </> : null}
   </main></StorefrontShell>;
 }

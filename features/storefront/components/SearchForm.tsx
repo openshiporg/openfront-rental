@@ -1,5 +1,6 @@
 'use client';
 
+import { Close as PopoverClose } from '@radix-ui/react-popover';
 import { CalendarDays, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
@@ -121,7 +122,7 @@ function SearchFields({ params, variant }: { params: SearchParams; variant: 'pag
               ))}
             </div>
           </div>
-          <p className="stay-popover-note">Pet and house rules are confirmed for each home in its quote.</p>
+          <PopoverClose className="stay-popover-done">Done</PopoverClose>
         </StayPopover>
         <button className="stay-button stay-search-submit" type="submit"><Search size={17} aria-hidden="true" /><span>Search</span></button>
       </div>

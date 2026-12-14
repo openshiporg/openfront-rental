@@ -77,10 +77,10 @@ export async function StayDetailPage({ params, searchParams }: { params: Promise
   return <StorefrontShell activeNav="search"><main id="stay-main" className="stay-detail">
     <div className="stay-shell">
       <nav className="stay-breadcrumb" aria-label="Breadcrumb">
-        <Link href={`/search${queryString ? `?${queryString}` : ''}`}>Homes</Link>
-        <span aria-hidden="true">/</span>
-        <span aria-current="page">{stay.title}</span>
+        <Link href={`/search${queryString ? `?${queryString}` : ''}`}>← Back to homes</Link>
+        <a href="#book">Dates & price ↓</a>
       </nav>
+      <StayGallery title={stay.title} photos={stay.media?.length ? stay.media : stay.thumbnail ? [{ url: stay.thumbnail, altText: stay.title }] : []} />
       <header className="stay-detail-head">
         <p className="stay-overline"><MapPin size={13} aria-hidden="true" />{location || 'Independent accommodation'}</p>
         <h1>{stay.title}</h1>
@@ -90,7 +90,6 @@ export async function StayDetailPage({ params, searchParams }: { params: Promise
           <span>Hosted by {hostName}</span>
         </p>
       </header>
-      <StayGallery title={stay.title} photos={stay.media?.length ? stay.media : stay.thumbnail ? [{ url: stay.thumbnail, altText: stay.title }] : []} />
 
       <div className="stay-detail-layout">
         <section id="overview" className="stay-detail-intro" aria-labelledby="overview-title">

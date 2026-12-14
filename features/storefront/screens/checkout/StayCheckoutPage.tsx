@@ -58,7 +58,8 @@ export async function StayCheckoutPage({ params }: { params: Promise<{ quoteToke
     <BookingSteps step={2} />
     <header className="stay-page-head">
       <p className="stay-overline">Quote {quote.quoteNumber}</p>
-      <h1>{instant ? <>Review and <em>reserve</em></> : <>Review and <em>request</em></>}</h1>
+      <h1>{instant ? 'Review & reserve' : 'Review your request'}</h1>
+      <p>{listing.title} · {dateLabel(quote.checkInDate)} – {dateLabel(quote.checkOutDate)}</p>
       <p>Check your stay and leave your contact details. {instant ? 'This home offers instant confirmation.' : 'The host reviews your request before confirming.'}</p>
     </header>
 

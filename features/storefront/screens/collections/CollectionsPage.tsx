@@ -27,10 +27,11 @@ export async function CollectionsPage({ params, searchParams }: { params?: Promi
   const homeCount = page?.totalCount ?? 0;
   const lastPageOffset = homeCount > 0 ? Math.floor((homeCount - 1) / COLLECTION_PAGE_SIZE) * COLLECTION_PAGE_SIZE : 0;
   const pageHref = (pageOffset: number) => `/collections/${encodeURIComponent(slug)}?${searchQuery(query, { offset: pageOffset ? String(pageOffset) : '' })}`;
-  const carried = searchQuery(query, { offset: '' });
+  const carried = searchQuery(query, { offset: '', collection: '' });
+  const indexHref = carried ? `/collections?${carried}` : '/collections';
 
   return <StorefrontShell activeNav="collections"><main id="stay-main" className="stay-shell">
-    {slug ? <nav className="stay-breadcrumb" aria-label="Breadcrumb"><Link href="/collections">Collections</Link><span aria-hidden="true">/</span><span aria-current="page">{collection?.name || 'Unavailable'}</span></nav> : null}
+    {slug ? <nav className="stay-breadcrumb" aria-label="Breadcrumb"><Link href={indexHref}>Collections</Link><span aria-hidden="true">/</span><span aria-current="page">{collection?.name || 'Unavailable'}</span></nav> : null}
     <header className="stay-page-head stay-page-head-split">
       <div>
         <p className="stay-overline">{slug ? `${homeCount} ${homeCount === 1 ? 'home' : 'homes'}` : 'The collections'}</p>
@@ -43,7 +44,7 @@ export async function CollectionsPage({ params, searchParams }: { params?: Promi
     </header>
 
     {error
-      ? <div className="stay-alert stay-alert-warn" role="alert"><div><h2>Collections couldn’t be loaded.</h2><p>{error} <Link href="/collections">Try again</Link></p></div></div>
+      ? <div className="stay-alert stay-alert-warn" role="alert"><div><h2>Collections couldn’t be loaded.</h2><p>{error} <Link href={slug ? pageHref(offset) : indexHref}>Try again</Link></p></div></div>
       : slug
         ? homes.length
           ? <>

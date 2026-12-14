@@ -6,12 +6,12 @@ import { parseTripLink } from '../lib/navigation';
 export function PrivateTripEntry() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
-  return <form className="stay-form" onSubmit={event => { event.preventDefault(); const path = parseTripLink(value, window.location.origin); if (!path) { setError('Paste the complete private trip link from this website. Only have a confirmation code? Use Find my trip.'); return; } window.location.assign(path); }}>
+  return <form className="stay-form" onSubmit={event => { event.preventDefault(); const path = parseTripLink(value, window.location.origin); if (!path) { setError('Paste the complete private trip link from this website. Only have a confirmation code? Use Find my trip.'); event.currentTarget.querySelector('input')?.focus(); return; } window.location.assign(path); }}>
     <label className="stay-input" htmlFor="private-trip-link">Your private trip link
-      <span className="stay-input-icon"><KeyRound size={16} aria-hidden="true" /><input id="private-trip-link" type="text" required autoComplete="off" spellCheck={false} autoCapitalize="none" value={value} onChange={event => { setValue(event.target.value); setError(''); }} placeholder="Paste the link saved after booking" aria-describedby="trip-link-help" aria-invalid={Boolean(error)} /></span>
+      <span className="stay-input-icon"><KeyRound size={16} aria-hidden="true" /><input id="private-trip-link" type="text" required autoComplete="off" spellCheck={false} autoCapitalize="none" value={value} onChange={event => { setValue(event.target.value); setError(''); }} placeholder="Paste the link saved after booking" aria-describedby={error ? 'trip-link-error trip-link-help' : 'trip-link-help'} aria-invalid={Boolean(error)} /></span>
     </label>
     <p id="trip-link-help" className="stay-form-note">The link is the key to your trip, so keep it private. It’s checked here and never saved to this browser.</p>
-    {error ? <div role="alert" className="stay-alert stay-alert-danger">{error}</div> : null}
+    {error ? <div id="trip-link-error" role="alert" className="stay-alert stay-alert-danger">{error}</div> : null}
     <button type="submit" className="stay-button stay-button-block stay-button-large">Open your trip<ArrowRight size={16} aria-hidden="true" /></button>
   </form>;
 }

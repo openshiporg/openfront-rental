@@ -11,9 +11,11 @@ import { single, type SearchParams } from '../../lib/navigation';
 
 function AuthLayout({ overline, title, children, aside }: { overline: string; title: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }) {
   return <StorefrontShell servicing activeNav="account"><main id="stay-main" className="stay-shell">
-    <header className="stay-page-head"><p className="stay-overline">{overline}</p><h1>{title}</h1></header>
-    <div className="stay-entry-layout">
-      <section className="stay-entry-card">{children}</section>
+    <div className="stay-entry-layout stay-access">
+      <section className="stay-entry-card">
+        <header><p className="stay-overline">{overline}</p><h1>{title}</h1></header>
+        {children}
+      </section>
       {aside ? <section className="stay-entry-notes">{aside}</section> : null}
     </div>
   </main></StorefrontShell>;
@@ -48,7 +50,7 @@ export async function RegisterPage({ searchParams }: { searchParams?: Promise<Se
     <div><div><h3>Booked before?</h3><p>After you join, add earlier trips from your account with their confirmation code and booking email.</p></div></div>
   </>}>
     <RegisterForm next={next} {...documents} />
-    <LegalLinks context="account" {...documents} />
+    {!documents.termsOfUse && !documents.privacyPolicy ? <LegalLinks context="account" {...documents} /> : null}
   </AuthLayout>;
 }
 

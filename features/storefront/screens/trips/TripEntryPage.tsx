@@ -10,19 +10,20 @@ export async function TripEntryPage() {
   const { account } = await getGuestAccount();
   return <StorefrontShell servicing activeNav="trips"><main id="stay-main" className="stay-shell">
     <header className="stay-page-head">
-      <p className="stay-overline">Welcome back</p>
-      <h1>Your stay, <em>close at hand</em></h1>
-      <p>Open your saved private trip link, or find your booking with its confirmation code and the email used to book.</p>
+      <p className="stay-overline">Trip access</p>
+      <h1>Your trip</h1>
+      {account ? <Link className="stay-button" href="/account#upcoming-title">View saved trips</Link>
+        : <p>Use your private link or find a trip by confirmation code and booking email.</p>}
     </header>
     <div className="stay-entry-layout">
       <div>
         <section className="stay-entry-card" aria-labelledby="open-trip">
-          <h2 id="open-trip">Open your trip</h2>
+          <h2 id="open-trip">I have a link</h2>
           <PrivateTripEntry />
         </section>
         <section id="find-trip" className="stay-entry-card stay-alert-spaced" aria-labelledby="find-trip-title">
           <h2 id="find-trip-title">Find my trip</h2>
-          <p className="stay-muted">Lost the link? Your confirmation code starts with STAY- and appears on your trip page and booking records.</p>
+          <p className="stay-muted">Your confirmation code starts with STAY-.</p>
           <RecoverTripForm signedIn={Boolean(account)} />
         </section>
       </div>

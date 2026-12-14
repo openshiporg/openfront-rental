@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Columns3, Plus, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { COMPARE_LIMIT, readStoredSelection, urlSelection, writeStoredSelection, writeUrlSelection } from '../lib/compare-selection';
 import type { PublicStay } from '../lib/data/stays';
@@ -14,6 +14,7 @@ import { useStorefrontLocale } from './StorefrontLocale';
  */
 export function CompareResults({ stays, query }: { stays: PublicStay[]; query: string }) {
   const locale = useStorefrontLocale();
+  const grid = useRef<HTMLDivElement>(null);
   const [selected, setSelectedState] = useState<string[]>([]);
   const [storing, setStoring] = useState(true);
   useEffect(() => {
@@ -37,7 +38,7 @@ export function CompareResults({ stays, query }: { stays: PublicStay[]; query: s
   const full = selected.length >= COMPARE_LIMIT;
   return (
     <>
-      <div className="stay-results-grid">
+      <div className="stay-results-grid" ref={grid}>
         {stays.map((stay, index) => {
           const chosen = selected.includes(stay.slug);
           return (
@@ -71,8 +72,11 @@ export function CompareResults({ stays, query }: { stays: PublicStay[]; query: s
           {selected.map(slug => <input type="hidden" name="home" key={slug} value={slug} />)}
           <span className="stay-compare-dock-count" aria-hidden="true">{[0, 1, 2].map(slot => <span key={slot} className={slot < selected.length ? 'is-filled' : ''} />)}</span>
           <p><strong>{selected.length} of 3</strong> selected{selected.some(slug => !stays.some(stay => stay.slug === slug)) ? ' · including homes from other pages' : ''}{storing ? '' : ' · this browser isn’t saving picks, so they last only on this page'}</p>
-          <button type="button" className="stay-icon-button" onClick={() => setSelected([])} aria-label="Clear comparison"><X size={16} aria-hidden="true" /></button>
-          <button className="stay-button" type="submit" disabled={selected.length < 2}><Columns3 size={16} aria-hidden="true" />{selected.length < 2 ? 'Pick one more' : 'Compare side by side'}</button>
+          <button type="button" className="stay-icon-button" onClick={() => {
+            grid.current?.querySelector<HTMLElement>('.stay-compare-toggle.is-chosen, .stay-card-title a')?.focus();
+            setSelected([]);
+          }} aria-label="Clear comparison"><X size={16} aria-hidden="true" /></button>
+          <button className="stay-button" type="submit" disabled={selected.length < 2}><Columns3 size={16} aria-hidden="true" />{selected.length < 2 ? 'Pick one more' : 'Compare'}</button>
         </form>
       ) : null}
     </>

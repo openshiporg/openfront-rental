@@ -48,7 +48,7 @@ export function StayGallery({ title, photos }: { title: string; photos: Photo[] 
     return <div className="stay-gallery-empty">Photographs have not been published for this home. Ask the host for details before reserving.</div>;
   }
 
-  const mosaic = images.slice(0, 5);
+  const mosaic = images.slice(0, 3);
   const current = images[index];
   return (
     <section className="stay-gallery" aria-label={`${title} photographs`}>

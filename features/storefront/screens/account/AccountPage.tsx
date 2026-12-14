@@ -30,12 +30,12 @@ export async function AccountPage({ searchParams }: { searchParams?: Promise<Sea
     return <StorefrontShell servicing activeNav="account"><main id="stay-main" className="stay-shell">
       <header className="stay-page-head">
         <p className="stay-overline">Your account</p>
-        <h1>Keep every stay <em>in one place</em></h1>
-        <p>Sign in to see your trips, or find a booking with its confirmation code and email.</p>
+        <h1>Welcome back</h1>
+        <p>Manage your stays or look up a guest booking.</p>
       </header>
       {query.signedOut ? <div className="stay-alert stay-alert-ok" role="status"><p>You’re signed out.</p></div> : null}
       {errorMessage ? <div className="stay-alert stay-alert-danger" role="alert"><p>{errorMessage}</p></div> : null}
-      <div className="stay-entry-layout">
+      <div className="stay-entry-layout stay-account-doors">
         <section className="stay-entry-card" aria-labelledby="account-start">
           <h2 id="account-start">Sign in or join</h2>
           <div className="stay-actions">

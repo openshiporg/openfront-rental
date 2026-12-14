@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowUpRight, Luggage, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Luggage, Menu, UserRound, X } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -16,7 +16,7 @@ export function StorefrontNavigation({ active, brandName, brandMark, tagline, gu
     if (!open) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    sheet.current?.querySelector<HTMLElement>('a')?.focus();
+    sheet.current?.querySelector<HTMLElement>('button')?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
       if (event.key === 'Tab' && sheet.current) {
@@ -33,10 +33,11 @@ export function StorefrontNavigation({ active, brandName, brandMark, tagline, gu
   return (
     <>
       <nav className="stay-desktop-nav" aria-label="Primary navigation">
-        {storefrontNav.filter(item => item.key !== 'trips').map(item => (
+        {storefrontNav.filter(item => item.key !== 'trips' && item.key !== 'account').map(item => (
           <Link key={item.key} href={item.href} aria-current={active === item.key ? 'page' : undefined}>{item.label}</Link>
         ))}
       </nav>
+      <Link className="stay-nav-account" href="/account" aria-current={active === 'account' ? 'page' : undefined}><UserRound size={16} aria-hidden="true" />Account</Link>
       <Link href="/trips" className="stay-nav-trip" aria-current={active === 'trips' ? 'page' : undefined} aria-label="Your trip"><Luggage size={16} aria-hidden="true" /><span className="stay-nav-trip-full">Your trip</span><span className="stay-nav-trip-short" aria-hidden="true">Trip</span></Link>
       <button ref={trigger} type="button" className="stay-menu-toggle" aria-expanded={open} aria-controls="stay-mobile-navigation" onClick={() => setOpen(true)}>
         <Menu size={20} aria-hidden="true" /><span className="stay-visually-hidden">Open menu</span>

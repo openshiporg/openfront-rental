@@ -14,6 +14,7 @@ import { getPublicMarketplaceSettings, type PublicMarketplaceSettingsState } fro
 import { storefrontFontClass } from '../lib/fonts';
 import { DEFAULT_STOREFRONT_LOCALE, validStorefrontLocale } from '../lib/locale';
 import '../styles/booking.css';
+import '../styles/guest.css';
 
 type StorefrontStyle = CSSProperties & { '--stay-brand-hue': number };
 
