@@ -56,20 +56,28 @@ export async function StaySearchPage({ searchParams }: { searchParams?: Promise<
       ? <div className="stay-alert stay-alert-warn" role="alert"><div><h3>We couldn’t complete this search.</h3><p>{response.error} <Link href={`/search?${query}`}>Try again</Link> · <Link href="/search">Reset search</Link></p></div></div>
       : results.length
         ? <CompareResults stays={results} query={query} />
-        : <div className="stay-empty">
-            <h2>No homes match this search.</h2>
-            <p>Try fewer filters, another destination, or different dates. Your choices are still in the search bar above.</p>
-            <div className="stay-actions">
-              {input.checkIn ? <Link className="stay-button" href={without({ checkIn: '', checkOut: '' })}>Browse without dates</Link> : null}
-              <Link className="stay-button stay-button-quiet" href="/search">Clear all filters</Link>
-              <Link className="stay-text-link" href="/help">Ask for help</Link>
+        : totalCount > 0 && offset > lastPageOffset
+          ? <div className="stay-empty">
+              <h2>This page is past the last home.</h2>
+              <div className="stay-actions">
+                <Link className="stay-button" href={`/search?${searchQuery(params, { offset: '' })}`}>First page</Link>
+                {lastPageOffset > 0 ? <Link className="stay-button stay-button-quiet" href={`/search?${searchQuery(params, { offset: String(lastPageOffset) })}`}>Last page</Link> : null}
+              </div>
             </div>
-          </div>}
+          : <div className="stay-empty">
+              <h2>No homes match this search.</h2>
+              <p>Try fewer filters, another destination, or different dates. Your choices are still in the search bar above.</p>
+              <div className="stay-actions">
+                {input.checkIn ? <Link className="stay-button" href={without({ checkIn: '', checkOut: '' })}>Browse without dates</Link> : null}
+                <Link className="stay-button stay-button-quiet" href="/search">Clear all filters</Link>
+                <Link className="stay-text-link" href="/help">Ask for help</Link>
+              </div>
+            </div>}
 
-    {!response.error && (offset > 0 || offset + results.length < totalCount) ? (
+    {!response.error && results.length > 0 && (offset > 0 || offset + results.length < totalCount) ? (
       <nav className="stay-pagination" aria-label="Search pages">
         {offset > 0 ? <Link className="stay-button stay-button-quiet" href={`/search?${searchQuery(params, { offset: String(Math.max(offset - 12, 0)) })}`}>← Previous</Link> : <span />}
-        <span>{results.length ? `${offset + 1}–${offset + results.length} of ${totalCount}` : <>No homes on this page · {totalCount} matches · <Link href={`/search?${searchQuery(params, { offset: String(lastPageOffset) })}`}>Last page</Link></>}</span>
+        <span>{`${offset + 1}–${offset + results.length} of ${totalCount}`}</span>
         {offset + results.length < totalCount ? <Link className="stay-button stay-button-quiet" href={`/search?${searchQuery(params, { offset: String(offset + 12) })}`}>Next →</Link> : <span />}
       </nav>
     ) : null}
