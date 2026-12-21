@@ -34,7 +34,7 @@ export async function CollectionsPage({ params, searchParams }: { params?: Promi
     {slug ? <nav className="stay-breadcrumb" aria-label="Breadcrumb"><Link href={indexHref}>Collections</Link><span aria-hidden="true">/</span><span aria-current="page">{collection?.name || 'Unavailable'}</span></nav> : null}
     <header className="stay-page-head stay-page-head-split">
       <div>
-        <p className="stay-overline">{slug ? `${homeCount} ${homeCount === 1 ? 'home' : 'homes'}` : 'The collections'}</p>
+        <p className="stay-overline">{slug && !error ? `${homeCount} ${homeCount === 1 ? 'home' : 'homes'}` : 'The collections'}</p>
         <h1>{slug ? collection?.name || 'Collection unavailable' : <>A different kind of <em>getaway</em></>}</h1>
       </div>
       <div>
@@ -44,7 +44,7 @@ export async function CollectionsPage({ params, searchParams }: { params?: Promi
     </header>
 
     {error
-      ? <div className="stay-alert stay-alert-warn" role="alert"><div><h2>Collections couldn’t be loaded.</h2><p>{error} <Link href={slug ? pageHref(offset) : indexHref}>Try again</Link></p></div></div>
+      ? <div className="stay-alert stay-alert-warn" role="alert"><div><h2>Collections couldn’t be loaded.</h2><p>{error} <a href={slug ? pageHref(offset) : indexHref}>Try again</a></p></div></div>
       : slug
         ? homes.length
           ? <>
