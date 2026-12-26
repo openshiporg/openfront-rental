@@ -12,14 +12,16 @@ export type BlockableListing = { key: string; title: string; status: string; pro
 
 const initialState: CalendarBlockState = { ok: false, message: '', values: {}, attempt: 0 };
 
-function BlockFields({ values, listings, fallbackMinDate }: { values: Record<string, string>; listings: BlockableListing[]; fallbackMinDate: string }) {
+function BlockFields({ values, listings, chosen, onChoose, fallbackMinDate }: { values: Record<string, string>; listings: BlockableListing[]; chosen?: BlockableListing; onChoose: (listing?: BlockableListing) => void; fallbackMinDate: string }) {
   const [listingKey, setListingKey] = useState(values.listingKey || '');
+  // Changing month or clearing a search can leave the chosen listing out of `listings`. Keep showing it: the form still submits it.
+  const offered = chosen && chosen.key === listingKey && !listings.some((listing) => listing.key === listingKey) ? [chosen, ...listings] : listings;
   // The first blockable night is today at the chosen listing's property.
-  const minDate = listings.find((listing) => listing.key === listingKey)?.today || fallbackMinDate;
+  const minDate = offered.find((listing) => listing.key === listingKey)?.today || fallbackMinDate;
   return <>
-    <Field label="Listing" className="sm:col-span-2"><Select required name="listingKey" value={listingKey} onChange={(event) => setListingKey(event.target.value)}>
+    <Field label="Listing" className="sm:col-span-2"><Select required name="listingKey" value={listingKey} onChange={(event) => { setListingKey(event.target.value); onChoose(offered.find((listing) => listing.key === event.target.value)); }}>
       <option value="" disabled>Choose a listing</option>
-      {listings.map((listing) => <option key={listing.key} value={listing.key}>{listing.title}{listing.status !== 'published' ? ` · ${listing.status}` : ''}</option>)}
+      {offered.map((listing) => <option key={listing.key} value={listing.key}>{listing.title}{listing.status !== 'published' ? ` · ${listing.status}` : ''}</option>)}
     </Select></Field>
     <StayRangeField required className="sm:col-span-2" startName="startDate" endName="endDate" startLabel="First blocked night" endLabel="Open again" defaultStart={values.startDate} defaultEnd={values.endDate} minDate={minDate} hint="The “open again” night stays bookable." />
     <Field label="Reason"><Select name="reason" defaultValue={values.reason || 'owner_block'}><option value="owner_block">Owner hold</option><option value="property_maintenance">Maintenance</option><option value="preparation">Preparation</option></Select></Field>
@@ -34,9 +36,11 @@ export function CalendarBlockForm({ action, listings, fallbackMinDate, truncated
   truncated: boolean;
 }) {
   const [state, formAction] = useActionState(action, initialState);
+  // Held here because the fields start over after each attempt.
+  const [chosen, setChosen] = useState<BlockableListing>();
   return <form action={formAction} className="grid gap-4 sm:grid-cols-2">
     {state.message && !state.ok ? <Callout live tone="warning" title="That change wasn’t applied" className="sm:col-span-2">{state.message}</Callout> : null}
-    <BlockFields key={state.attempt} values={state.ok ? {} : state.values} listings={listings} fallbackMinDate={fallbackMinDate} />
+    <BlockFields key={state.attempt} values={state.ok ? {} : state.values} listings={listings} chosen={chosen} onChoose={setChosen} fallbackMinDate={fallbackMinDate} />
     <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
       <SubmitButton size="sm" pendingLabel="Blocking…">Block nights</SubmitButton>
       {state.ok ? <span role="status" className="text-xs text-muted-foreground">{state.message}</span> : null}
