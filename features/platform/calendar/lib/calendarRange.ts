@@ -32,11 +32,12 @@ export function nextCalendarMonth(month: string) {
   return new Date(Date.UTC(year, monthIndex, 1)).toISOString().slice(0, 7);
 }
 
-export function calendarPath(params: { month?: string | null; page?: string | null; holds?: string | null; error?: string | null } = {}) {
+export function calendarPath(params: { month?: string | null; page?: string | null; holds?: string | null; listingQ?: string | null; error?: string | null } = {}) {
   const search = new URLSearchParams();
   if (isCalendarMonth(params.month)) search.set('month', params.month);
   if (params.page && /^\d{1,4}$/.test(params.page) && params.page !== '1') search.set('page', params.page);
   if (params.holds && /^\d{1,5}$/.test(params.holds) && params.holds !== '1') search.set('holds', params.holds);
+  if (params.listingQ) search.set('listingQ', params.listingQ);
   if (params.error) search.set('error', params.error);
   const query = search.toString();
   return query ? `${CALENDAR_PATH}?${query}` : CALENDAR_PATH;

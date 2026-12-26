@@ -77,7 +77,8 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
   const thisMonth = (today || utcToday).slice(0, 7);
   const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${activeMonth}-01T12:00:00Z`));
   const pageCount = data ? Math.max(1, Math.ceil(data.listingsCount / data.pageSize)) : 1;
-  const page = Math.min(Math.max(requestedPage, 1), pageCount);
+  // A failed load has no page count, so keep the page that was asked for.
+  const page = data ? Math.min(Math.max(requestedPage, 1), pageCount) : Math.max(requestedPage, 1);
   const pageParam = page > 1 ? String(page) : null;
   const blocks = (data?.blocks || []).filter((block: any) => block.status === 'active');
 
@@ -104,7 +105,9 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
   }));
   const fallbackMinDate = blockable.reduce((earliest: string, listing: any) => (listing.today < earliest ? listing.today : earliest), utcToday);
   const columns = `minmax(10rem, 13rem) repeat(${days.length * 2}, minmax(0.875rem, 1fr))`;
-  const monthHref = (target: string) => calendarPath({ month: target });
+  // Listings are in the same order every month, so changing month stays on the same page of them. Holds are per month.
+  const monthHref = (target?: string) => calendarPath({ month: target, page: pageParam });
+  const retryHref = calendarPath({ month: activeMonth, page: pageParam, holds: String(holdPage), listingQ: listingSearch });
 
   return <PlatformPage section="Calendar" sectionHref="/platform/calendar">
     <PageHeader
@@ -118,7 +121,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
     <PageBody>
       {invalidMonth ? <Callout live tone="warning" title="That month isn’t valid" action={<Button asChild size="sm" variant="outline"><Link href={monthHref(activeMonth)}>Use {monthLabel}</Link></Button>}>“{invalidMonth}” isn’t a calendar month (YYYY-MM). Showing {monthLabel}.</Callout> : null}
       {actionError ? <Callout live tone="warning" title="That change wasn’t applied">{actionError}</Callout> : null}
-      {error ? <Callout live tone="warning" title="The calendar couldn’t be loaded" action={<Button asChild size="sm" variant="outline"><Link href={calendarPath({ month: activeMonth, page: pageParam })}><RefreshCcw aria-hidden="true" />Try again</Link></Button>}>{error} Figures below are unavailable, not zero.</Callout> : null}
+      {error ? <Callout live tone="warning" title="The calendar couldn’t be loaded" action={<Button asChild size="sm" variant="outline"><Link href={retryHref}><RefreshCcw aria-hidden="true" />Try again</Link></Button>}>{error} Figures below are unavailable, not zero.</Callout> : null}
       {data?.blocksError ? <Callout live tone="warning" title="Some calendar entries are missing">{data.blocksError} Refresh to try again.</Callout> : null}
       {data && !data.blocksError && !data.blocksComplete ? <Callout live tone="warning" title="Not every stay and hold is shown">This page of listings has more calendar entries this month than can be shown at once, so open dates aren’t confirmed free. Use the next page of listings or a different month.</Callout> : null}
       {!capabilities.known ? <Callout tone="warning" title="Calendar controls are unavailable">Your permissions couldn’t be checked. Refresh to try again.</Callout> : null}
@@ -135,8 +138,9 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
             <Button asChild size="icon" variant="outline" className="size-8"><Link href={monthHref(shiftMonth(activeMonth, -1))} aria-label="Previous month" scroll={false}><ChevronLeft /></Link></Button>
             <h2 className="min-w-36 text-center text-sm font-semibold tabular-nums">{monthLabel}</h2>
             <Button asChild size="icon" variant="outline" className="size-8"><Link href={monthHref(shiftMonth(activeMonth, 1))} aria-label="Next month" scroll={false}><ChevronRight /></Link></Button>
-            {activeMonth !== thisMonth ? <Button asChild size="sm" variant="ghost"><Link href={calendarPath()} scroll={false}>Today</Link></Button> : null}
+            {activeMonth !== thisMonth ? <Button asChild size="sm" variant="ghost"><Link href={monthHref()} scroll={false}>Today</Link></Button> : null}
             <form className="ml-1 hidden items-center gap-2 lg:flex" action="/dashboard/platform/calendar">
+              {pageParam ? <input type="hidden" name="page" value={pageParam} /> : null}
               <label className="sr-only" htmlFor="calendar-month">Jump to month</label>
               <TextInput id="calendar-month" type="month" name="month" defaultValue={activeMonth} className="h-8 w-40" />
               <Button size="sm" variant="ghost" type="submit">Go</Button>
@@ -147,7 +151,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
           </ul>
         </header>
 
-        {!data ? <EmptyState icon={AlertTriangle} title="The calendar is unavailable" description="This is a loading problem, not an empty calendar." action={<Button asChild size="sm" variant="outline"><Link href={calendarPath({ month: activeMonth, page: pageParam })}><RefreshCcw aria-hidden="true" />Try again</Link></Button>} />
+        {!data ? <EmptyState icon={AlertTriangle} title="The calendar is unavailable" description="This is a loading problem, not an empty calendar." action={<Button asChild size="sm" variant="outline"><Link href={retryHref}><RefreshCcw aria-hidden="true" />Try again</Link></Button>} />
           : listings.length ? <div className="overflow-x-auto">
           <div className="min-w-[66rem]">
             <div className="grid border-b bg-muted/40" style={{ gridTemplateColumns: columns }}>
