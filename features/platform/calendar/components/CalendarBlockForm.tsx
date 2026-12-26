@@ -21,7 +21,7 @@ function BlockFields({ values, listings, chosen, onChoose, fallbackMinDate }: { 
   return <>
     <Field label="Listing" className="sm:col-span-2"><Select required name="listingKey" value={listingKey} onChange={(event) => { setListingKey(event.target.value); onChoose(offered.find((listing) => listing.key === event.target.value)); }}>
       <option value="" disabled>Choose a listing</option>
-      {offered.map((listing) => <option key={listing.key} value={listing.key}>{listing.title}{listing.status !== 'published' ? ` · ${listing.status}` : ''}</option>)}
+      {offered.map((listing) => <option key={listing.key} value={listing.key}>{listing.title}{listing.propertyName ? ` · ${listing.propertyName}` : ''}{listing.status !== 'published' ? ` · ${listing.status}` : ''}</option>)}
     </Select></Field>
     <StayRangeField required className="sm:col-span-2" startName="startDate" endName="endDate" startLabel="First blocked night" endLabel="Open again" defaultStart={values.startDate} defaultEnd={values.endDate} minDate={minDate} hint="The “open again” night stays bookable." />
     <Field label="Reason"><Select name="reason" defaultValue={values.reason || 'owner_block'}><option value="owner_block">Owner hold</option><option value="property_maintenance">Maintenance</option><option value="preparation">Preparation</option></Select></Field>

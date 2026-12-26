@@ -19,7 +19,7 @@ const text = (n) => (Array.isArray(n) ? n.map(text).join('') : n?.props ? text(n
 const TITLES = [...Array.from({ length: 300 }, (_, i) => `Alder ${String(i).padStart(3, '0')}`), 'Seaview'];
 const NO_CHOICE = 'Choose a listing';
 
-function calendar() {
+function calendar(blockable) {
   const cells = new Map(), sent = [];
   let cell, tree, element, reply = () => ({ success: true, data: {} });
   // State belongs to a component's place in the tree and its key, as in React.
@@ -54,7 +54,7 @@ function calendar() {
       if (/mutation CreateCalendarBlock/.test(document)) { sent.push(variables.data); return reply(); }
       assert.match(document, /query HostCalendar\(/);
       const wanted = variables.blockableWhere.title?.contains.toLowerCase() ?? '', found = TITLES.filter((title) => title.toLowerCase().includes(wanted));
-      return { success: true, data: { listings: [], listingsCount: 0, holds: [], holdsCount: 0, blockableCount: found.length, blockable: found.slice(0, 300).map((title) => ({ id: title, title, status: title === 'Seaview' ? 'paused' : 'published', hostOrganization: { id: 'host' }, property: { name: 'Property', timezone: title === 'Seaview' ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago' } })) } };
+      return { success: true, data: { listings: [], listingsCount: 0, holds: [], holdsCount: 0, blockableCount: found.length, blockable: blockable ?? found.slice(0, 300).map((title) => ({ id: title, title, status: title === 'Seaview' ? 'paused' : 'published', hostOrganization: { id: 'host' }, property: { name: 'Property', timezone: title === 'Seaview' ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago' } })) } };
     } },
   };
   const loaded = {};
@@ -94,7 +94,22 @@ function calendar() {
   };
 }
 const SEARCH = '/dashboard/platform/calendar?month=2031-03&listingQ=Seaview';
-const chosen = { shown: 'Seaview · paused', value: 'Seaview:host' };
+const chosen = { shown: 'Seaview · Property · paused', value: 'Seaview:host' };
+
+test('same-title listings show their property in the options and the chosen label', async () => {
+  const studio = { title: 'Studio', status: 'published', hostOrganization: { id: 'host' } };
+  const page = calendar([
+    { ...studio, id: 'a', property: { name: 'Harbor House', timezone: 'UTC' } },
+    { ...studio, id: 'b', property: { name: 'Mill Lane', timezone: 'UTC' } },
+    { ...studio, id: 'c', title: 'Cabin', property: null, status: 'paused' },
+  ]);
+  await page.go('/dashboard/platform/calendar');
+  assert.deepEqual(page.offered().filter((label) => label.startsWith('Studio')), ['Studio · Harbor House', 'Studio · Mill Lane']);
+  await page.choose('Studio · Mill Lane');
+  assert.deepEqual(page.listing(), { shown: 'Studio · Mill Lane', value: 'b:host' });
+  await page.choose('Cabin');
+  assert.deepEqual(page.listing(), { shown: 'Cabin · paused', value: 'c:host' });
+});
 
 for (const step of ['Next month', 'Previous month', 'Today', 'Clear search']) {
   test(`${step} keeps showing the listing that was found by search and would be blocked`, async () => {
@@ -141,7 +156,7 @@ test('choosing a different listing after changing month replaces it completely',
   await page.choose('Seaview');
   await page.follow('Next month');
   await page.choose('Alder 007');
-  assert.deepEqual(page.listing(), { shown: 'Alder 007', value: 'Alder 007:host' });
+  assert.deepEqual(page.listing(), { shown: 'Alder 007 · Property', value: 'Alder 007:host' });
   assert.equal(page.offered().filter((title) => title.startsWith('Seaview')).length, 0);
 });
 
@@ -152,6 +167,6 @@ test('with nothing chosen, changing month chooses nothing; a listed one stays li
   assert.deepEqual(page.listing(), { shown: NO_CHOICE, value: '' });
   await page.choose('Alder 007');
   await page.follow('Next month');
-  assert.equal(page.listing().shown, 'Alder 007');
-  assert.equal(page.offered().filter((title) => title === 'Alder 007').length, 1);
+  assert.equal(page.listing().shown, 'Alder 007 · Property');
+  assert.equal(page.offered().filter((title) => title === 'Alder 007 · Property').length, 1);
 });
