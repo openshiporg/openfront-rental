@@ -233,17 +233,22 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
         </Section>
 
         <div className="min-w-0 space-y-6">
-          {canManage ? <Disclosure icon={Lock} summary="Block nights" description="Hold dates for an owner stay, preparation, or maintenance — before or after a listing goes live.">
+          {canManage ? <Disclosure defaultOpen={Boolean(listingSearch)} icon={Lock} summary="Block nights" description="Hold dates for an owner stay, preparation, or maintenance — before or after a listing goes live.">
             {!data ? <p className="text-sm text-muted-foreground">Listings are unavailable. Refresh to try again.</p>
-              : blockable.length ? <>
+              : blockable.length || listingSearch ? <>
                 {data.blockableCount > blockable.length || listingSearch ? <form action="/dashboard/platform/calendar" className="mb-3 flex flex-wrap items-center gap-2">
                   <input type="hidden" name="month" value={activeMonth} />
+                  {pageParam ? <input type="hidden" name="page" value={pageParam} /> : null}
+                  {holdPage > 1 ? <input type="hidden" name="holds" value={String(holdPage)} /> : null}
                   <label className="sr-only" htmlFor="calendar-listing-search">Find a listing</label>
                   <TextInput id="calendar-listing-search" name="listingQ" defaultValue={listingSearch} placeholder="Find a listing by title" className="h-8 w-56" />
                   <Button size="sm" variant="ghost" type="submit">Find</Button>
                   <span className="text-xs text-muted-foreground">{blockable.length} of {data.blockableCount} listings</span>
+                  {listingSearch ? <Link href={calendarPath({ month: activeMonth, page: pageParam, holds: String(holdPage) })} scroll={false} className="text-xs underline underline-offset-4">Clear search</Link> : null}
                 </form> : null}
-                <CalendarBlockForm action={createHostCalendarBlock} listings={blockable} fallbackMinDate={fallbackMinDate} truncated={data.blockableCount > blockable.length} />
+                {blockable.length
+                  ? <CalendarBlockForm action={createHostCalendarBlock} listings={blockable} fallbackMinDate={fallbackMinDate} truncated={data.blockableCount > blockable.length} />
+                  : <p role="status" className="text-sm text-muted-foreground">No listings match “{listingSearch}”.</p>}
               </>
                 : <p className="text-sm text-muted-foreground">No draft, published, or paused listings to hold nights on.</p>}
           </Disclosure> : capabilities.known ? <Callout title="View only">Your role can see the calendar but not hold or release nights.</Callout> : null}
