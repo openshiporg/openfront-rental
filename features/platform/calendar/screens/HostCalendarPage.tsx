@@ -206,7 +206,7 @@ export async function HostCalendarPage({ searchParams }: { searchParams?: Promis
                   const placement = { gridColumn: `${segment.from} / ${segment.to}`, gridRow: 1 };
                   return block.reservation?.id
                     ? <Link key={block.id} href={`/dashboard/platform/reservations/${block.reservation.id}`} title={title} aria-label={title} className={cn(classes, 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1')} style={placement}>{content}</Link>
-                    : <CalendarHoldBar key={block.id} id={block.id} label={`${title}. Show details`} heading={`${style.label} · ${listing.title}`} dates={formatDayRange(block.startDate, block.endDate)} notes={block.notes} className={classes} style={placement}>{content}</CalendarHoldBar>;
+                    : <CalendarHoldBar key={block.id} id={block.id} label={`${title}. Show details`} heading={`${style.label} · ${alias ? `via ${alias}` : listing.title}`} dates={formatDayRange(block.startDate, block.endDate)} notes={block.notes} className={classes} style={placement}>{content}</CalendarHoldBar>;
                 })}
               </div>;
             })}

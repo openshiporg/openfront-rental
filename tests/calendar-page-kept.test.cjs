@@ -43,7 +43,7 @@ const text = (node) => (Array.isArray(node) ? node.map(text).join('') : node?.pr
 
 const LISTINGS = Array.from({ length: 250 }, (_, index) => ({ id: `l${index}`, title: `Listing ${index}`, status: 'published', hostOrganization: { id: 'host' }, property: { name: 'Property', timezone: 'UTC' } }));
 
-function calendar() {
+function calendar(listings = LISTINGS, blocks = []) {
   const server = { down: false, asked: null };
   const load = loader({
     'lucide-react': tags, 'next/link': { __esModule: true, default: 'a' },
@@ -55,11 +55,11 @@ function calendar() {
     'features/dashboard/lib/keystoneClient': { keystoneClient: async (document, variables) => {
       const operation = /^\s*query (\w+)/.exec(document)?.[1];
       if (operation === 'PlatformCapabilities') return { success: true, data: { authenticatedItem: { isActive: true, role: { canManageCalendar: true, canReadListings: true, canReadProperties: true, canReadReservations: true } } } };
-      if (operation === 'HostCalendarBlocks') return { success: true, data: { calendarBlocks: [], calendarBlocksCount: 0 } };
+      if (operation === 'HostCalendarBlocks') return { success: true, data: { calendarBlocks: blocks, calendarBlocksCount: blocks.length } };
       assert.equal(operation, 'HostCalendar', 'only calendar reads are expected');
       server.asked = variables;
       if (server.down) return { success: false, error: 'offline' };
-      return { success: true, data: { listings: LISTINGS.slice(variables.rowSkip, variables.rowSkip + variables.rowTake), listingsCount: LISTINGS.length, blockable: LISTINGS, blockableCount: LISTINGS.length, holds: [], holdsCount: 500 } };
+      return { success: true, data: { listings: listings.slice(variables.rowSkip, variables.rowSkip + variables.rowTake), listingsCount: listings.length, blockable: LISTINGS, blockableCount: LISTINGS.length, holds: [], holdsCount: 500 } };
     } },
   });
   const { HostCalendarPage } = load('features/platform/calendar/screens/HostCalendarPage');
@@ -73,12 +73,25 @@ function calendar() {
     const links = (label) => all.filter((node) => node.type === 'a' && (label instanceof RegExp ? label.test(text(node)) : (node.props['aria-label'] || text(node)) === label)).map((node) => node.props.href);
     const picker = all.find((node) => node.type === 'form' && nodes(node).some((field) => field.props.id === 'calendar-month'));
     return {
+      bars: all.filter((node) => node.type === 'CalendarHoldBar').map((node) => node.props),
       links, rows: all.filter((node) => node.type === 'p' && /^Listing \d+$/.test(text(node))).map(text),
       jump: (month) => `${CALENDAR}?${new URLSearchParams(nodes(picker).filter((node) => node.props.name).map((node) => [node.props.name, node.props.name === 'month' ? month : node.props.value]))}`,
     };
   }
   return { open, server, params };
 }
+test('hold details name the listing that placed the hold on both shared-unit rows', async () => {
+  const unit = { id: 'suite' };
+  const listings = LISTINGS.slice(0, 2).map((listing) => ({ ...listing, accommodationUnit: unit }));
+  const hold = { id: 'hold', status: 'active', reason: 'owner_block', startDate: '2027-03-04', endDate: '2027-03-06', listing: listings[1] };
+  const { bars } = await calendar(listings, [hold]).open(CALENDAR + '?month=2027-03');
+  assert.equal(bars.length, 2);
+  assert.match(bars[0].label, /via Listing 1/);
+  assert.equal(bars[0].heading, 'Owner hold · via Listing 1');
+  assert.equal(bars[1].heading, 'Owner hold · Listing 1');
+  assert.ok(bars.every((bar) => bar.id === hold.id));
+});
+
 const PLACE = `${CALENDAR}?month=2027-03&page=3`;
 
 test('Previous, Next, Today and the month picker stay on the same page of listings', async () => {
