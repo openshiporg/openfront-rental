@@ -69,6 +69,9 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
         <RowLink href={`${RESERVATIONS}/${reservation.id}`}>{reservation.guest?.name || (capabilities.canReadGuests ? 'Guest pending' : reservation.confirmationCode)}</RowLink>
         <SubLine>{reservation.confirmationCode} · {reservationSourceLabel(reservation.source)}{reservation.fixtureOrigin ? <span className={cn('font-medium', toneText.warning)}> · Created by setup</span> : null}</SubLine>
         {/* Values from columns hidden on small screens, each shown once per breakpoint. */}
+        <span className="mt-0.5 block text-xs text-muted-foreground [overflow-wrap:anywhere] @7xl:hidden">
+          {formatDayRange(reservation.checkInDate, reservation.checkOutDate)}
+        </span>
         <SubLine mobileOnly="xl">{reservation.listing?.title ? `${reservation.listing.title} · ` : ''}{plural(nightsBetween(reservation.checkInDate, reservation.checkOutDate), 'night')}</SubLine>
         <SubLine mobileOnly="lg">
           {hint ? <span className={cn('font-medium', hint.tone === 'neutral' ? undefined : toneText[hint.tone])}>{hint.label} · </span> : null}
