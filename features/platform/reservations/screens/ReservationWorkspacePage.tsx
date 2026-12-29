@@ -7,7 +7,7 @@ import { FilterChips, ListSection } from '@/features/platform/operations/compone
 import { Callout, EmptyState, Muted, PageBody, PageHeader, PlatformPage, RowAction, RowLink, Section, StatTiles, StatusBadge, SubLine, toneText } from '@/features/platform/operations/components/PlatformUI';
 import { StayChecks } from '@/features/platform/operations/components/StayChecks';
 import { SubmitButton } from '@/features/platform/operations/components/SubmitButton';
-import { listHref, pickView, readSearchParams, type PlatformSearchParams } from '@/features/platform/operations/lib/listParams';
+import { listHref, pickView, readSearchParams, requestedPage, type PlatformSearchParams } from '@/features/platform/operations/lib/listParams';
 import { formatDay, formatDayRange, formatMoney, nightsBetween, operationalTone, plural } from '@/features/platform/operations/lib/operations';
 import { propertyToday } from '@/features/platform/operations/lib/propertyDates';
 import { getPlatformCapabilities } from '@/features/platform/lib/capabilities';
@@ -45,6 +45,18 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
   ]);
   const canManage = capabilities.known && capabilities.canManageReservations;
   const sourceChips = sources.filter((item) => item.count > 0 || item.id === source);
+  // Source changes start at page one. A failed read has no reliable pagination to retry from.
+  const listLink = (nextSource: string, retry = false) => {
+    const params = new URLSearchParams();
+    if (view !== 'all') params.set('view', view);
+    if (nextSource !== 'all') params.set('source', nextSource);
+    // Only view and source use "all" as a sentinel; it can be a literal search or relation.
+    if (q) params.set('q', q);
+    for (const [key, value] of Object.entries(relation)) if (value) params.set(key, value);
+    const retryPage = retry ? Math.min(requestedPage(page), 100_000) : 1;
+    if (retryPage > 1) params.set('page', String(retryPage));
+    return params.size ? `${RESERVATIONS}?${params}` : RESERVATIONS;
+  };
 
   const columns: Array<Column<any>> = [
     { id: 'arrival', header: 'Arrival', cell: (reservation) => {
@@ -136,7 +148,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
       {!capabilities.known
         ? <Callout tone="warning" title="Actions are unavailable right now">Your permissions couldn’t be checked. Refresh to try again.</Callout>
         : !capabilities.canManageReservations ? <Callout tone="neutral" icon={Lock} title="Read-only access">Reservation management permission is required to change stays.</Callout> : null}
-      {error || !counts ? <Section><EmptyState icon={AlertTriangle} title="Reservations couldn’t be loaded" description={`${error || 'Reservation data is temporarily unavailable.'} Refresh to try again.`} action={<Button asChild size="sm" variant="outline"><Link href={RESERVATIONS}>Refresh</Link></Button>} /></Section> : <>
+      {error || !counts ? <Section><EmptyState icon={AlertTriangle} title="Reservations couldn’t be loaded" description={`${error || 'Reservation data is temporarily unavailable.'} Refresh to try again.`} action={<Button asChild size="sm" variant="outline"><Link href={listLink(source, true)}>Refresh</Link></Button>} /></Section> : <>
       <StatTiles items={[
         { label: 'Needs decision', value: counts.pending, hint: 'inquiry, quoted, or pending', tone: counts.pending ? 'warning' : 'success', icon: AlertTriangle, href: listHref(RESERVATIONS, { view: 'pending', source, q }), active: view === 'pending' },
         { label: 'Arrivals', value: counts.confirmed, hint: counts.arrivalDue ? `${counts.arrivalDue} today or overdue` : 'confirmed, not checked in', tone: counts.arrivalDue ? 'warning' : undefined, icon: CalendarCheck2, href: listHref(RESERVATIONS, { view: 'confirmed', source, q }), active: view === 'confirmed' },
@@ -156,7 +168,7 @@ export async function ReservationWorkspacePage({ searchParams }: { searchParams?
         filters={sourceChips.length > 1 || source !== 'all' ? <FilterChips
           label="Source"
           value={source}
-          hrefFor={(id) => listHref(RESERVATIONS, { view, q, source: id })}
+          hrefFor={(id) => listLink(id)}
           chips={[{ id: 'all', label: 'All', count: counts.queried }, ...sourceChips.map((item) => ({ id: item.id, label: reservationSourceLabel(item.id), count: item.count }))]}
         /> : null}
         tabs={[
