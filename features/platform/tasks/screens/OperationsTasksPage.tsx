@@ -173,6 +173,9 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
   const members = options.data?.members || [];
   const counts = data?.counts;
   const historyCount = Number((view === 'completed' ? counts?.completed : counts?.cancelled) || 0);
+  const historyPages = Math.ceil(historyCount / TASK_PAGE_SIZE);
+  const pastHistory = historyCount > 0 && page > historyPages && data?.history.length === 0;
+  const historyHref = (target: number) => listHref(TASKS, { view, type, q, page: target > 1 ? String(target) : undefined });
   const tile = (value: number | undefined) => (data ? value ?? 0 : '—');
 
   const formProperties = (options.data?.properties || []).filter((property: any) => property.hostOrganization?.id).map((property: any) => ({
@@ -255,10 +258,15 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
           : view === 'cancelled' || view === 'completed' ? <section aria-label={view === 'completed' ? 'Completed tasks' : 'Cancelled tasks'} className="min-w-0 overflow-hidden rounded-xl border bg-card">
             <header className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold"><History aria-hidden="true" className="size-4 text-muted-foreground" />{view === 'completed' ? 'Completed history' : 'Cancelled history'}<span className="rounded-md bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{historyCount}</span></header>
             {data.history.length ? <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">{data.history.map((task: any) => <TaskCard key={task.id} task={task} members={members} now={now} returnTo={returnTo} canManage={false} />)}</div>
+              : pastHistory ? <EmptyState compact icon={History} title="This page is no longer available" description={`Page ${page} is past the last page (${historyPages}).`} />
               : <EmptyState compact icon={History} title={filtered && (q || type !== 'all') ? `No ${view} tasks match` : `No ${view} tasks`} />}
             {historyCount > TASK_PAGE_SIZE ? <footer className="flex items-center justify-between gap-3 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
-              <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span>
-              <Pager page={page} pageCount={Math.ceil(historyCount / TASK_PAGE_SIZE)} hrefFor={(target) => listHref(TASKS, { view, type, q, page: target > 1 ? String(target) : undefined })} />
+              {pastHistory ? <nav aria-label="Pagination" className="ml-auto">
+                <Button asChild size="sm" variant="outline"><Link href={historyHref(page - 1)} aria-label="Previous page">Previous page</Link></Button>
+              </nav> : <>
+                <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span>
+                <Pager page={page} pageCount={historyPages} hrefFor={historyHref} />
+              </>}
             </footer> : null}
           </section>
           : !data.total && !data.counts.cancelled && !filtered ? <div className="rounded-xl border bg-card"><EmptyState icon={ClipboardCheck} title="No tasks yet" description="Turnover tasks are created as stays are confirmed. Add one-off work with New task." /></div>
