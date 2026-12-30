@@ -175,6 +175,9 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
   const historyCount = Number((view === 'completed' ? counts?.completed : counts?.cancelled) || 0);
   const historyPages = Math.ceil(historyCount / TASK_PAGE_SIZE);
   const pastHistory = historyCount > 0 && page > historyPages && data?.history.length === 0;
+  const expectedRows = Math.min(TASK_PAGE_SIZE, Math.max(0, historyCount - (page - 1) * TASK_PAGE_SIZE));
+  const returnedRows = data?.history.length ?? 0;
+  const inconsistentHistory = returnedRows > 0 && returnedRows !== expectedRows;
   const historyHref = (target: number) => listHref(TASKS, { view, type, q, page: target > 1 ? String(target) : undefined });
   const tile = (value: number | undefined) => (data ? value ?? 0 : '—');
 
@@ -256,7 +259,7 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
 
         {!data ? <div className="rounded-xl border bg-card"><EmptyState icon={AlertTriangle} title="Tasks are unavailable" description="This is a loading problem, not an empty board." action={<Button asChild size="sm" variant="outline"><Link href={returnTo}><RefreshCcw aria-hidden="true" />Try again</Link></Button>} /></div>
           : view === 'cancelled' || view === 'completed' ? <section aria-label={view === 'completed' ? 'Completed tasks' : 'Cancelled tasks'} className="min-w-0 overflow-hidden rounded-xl border bg-card">
-            <header className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold"><History aria-hidden="true" className="size-4 text-muted-foreground" />{view === 'completed' ? 'Completed history' : 'Cancelled history'}<span className="rounded-md bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{historyCount}</span></header>
+            <header className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold"><History aria-hidden="true" className="size-4 text-muted-foreground" />{view === 'completed' ? 'Completed history' : 'Cancelled history'}{!inconsistentHistory ? <span className="rounded-md bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{historyCount}</span> : null}</header>
             {data.history.length ? <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">{data.history.map((task: any) => <TaskCard key={task.id} task={task} members={members} now={now} returnTo={returnTo} canManage={false} />)}</div>
               : pastHistory ? <EmptyState compact icon={History} title="This page is no longer available" description={`Page ${page} is past the last page (${historyPages}).`} />
               : historyCount > 0 ? <EmptyState compact icon={History} title="No tasks were returned for this page" />
@@ -265,7 +268,7 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
               {pastHistory ? <nav aria-label="Pagination" className="ml-auto">
                 <Button asChild size="sm" variant="outline"><Link href={historyHref(page - 1)} aria-label="Previous page">Previous page</Link></Button>
               </nav> : <>
-                {data.history.length > 0 ? <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span> : null}
+                {returnedRows > 0 && !inconsistentHistory ? <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span> : null}
                 <Pager page={page} pageCount={historyPages} hrefFor={historyHref} />
               </>}
             </footer> : null}

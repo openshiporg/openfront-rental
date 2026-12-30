@@ -98,6 +98,38 @@ test('real last page, zero matches, no history, and unavailable remain distinct'
 });
 
 for (const view of ['completed', 'cancelled']) {
+  test(view + ': inconsistent cards keep the original pager without a calculated range', async () => {
+    for (const [page, count, rows] of [[2, 51, 1], [2, 26, 2], [2, 0, 1], [2, 25, 1], [3, 26, 1], [1, 51, 24], [1, 1, 2], [2, 51, 26]]) {
+      const params = { view, type: 'turnover', q: 'Hall', page: String(page) };
+      const html = renderToStaticMarkup(await board(params, count, rows));
+      const section = html.match(/<section aria-label="(?:Completed|Cancelled) tasks"[\s\S]*?<\/section>/)?.[0];
+      assert.ok(section);
+      assert.doesNotMatch(section, /Showing |No tasks|no longer available/);
+      assert.doesNotMatch(section.match(/<header[\s\S]*?<\/header>/)[0].replace(/<[^>]*>/g, ''), /\d/);
+      assert.equal((section.match(/<article /g) || []).length, rows);
+      assert.ok(section.includes('Hall turnover ' + ((page - 1) * size + rows)));
+      if (count <= size) {
+        assert.doesNotMatch(section, /<footer/);
+      } else if (page <= Math.ceil(count / size)) {
+        const expected = Math.min(size, count - (page - 1) * size);
+        const valid = renderToStaticMarkup(await board(params, count, expected));
+        const pager = markup => markup.match(/<nav aria-label="Pagination"[\s\S]*?<\/nav>/)?.[0];
+        assert.ok(pager(valid));
+        assert.equal(pager(section), pager(valid));
+      } else {
+        assert.match(section, /aria-label="Previous page"/);
+        assert.doesNotMatch(section, /aria-label="Next page"/);
+      }
+    }
+    for (const [page, count, rows] of [[1, 25, 25], [1, 26, 25], [2, 50, 25], [2, 28, 3], [3, 51, 1]]) {
+      const out = await text({ view, page: String(page) }, count, rows);
+      assert.ok(out.includes('history' + count));
+      if (count > size) {
+        assert.ok(out.includes('Showing ' + ((page - 1) * size + 1) + '–' + Math.min(page * size, count) + ' of ' + count));
+      }
+    }
+  });
+
   test(view + ': an empty page with a positive count is not an empty history', async () => {
     const p = { view, type: 'turnover', q: 'Hall', page: '2' };
     const html = renderToStaticMarkup(await board(p, 51, 0));
