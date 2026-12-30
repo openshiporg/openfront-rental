@@ -259,12 +259,13 @@ export async function OperationsTasksPage({ searchParams }: { searchParams?: Pla
             <header className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold"><History aria-hidden="true" className="size-4 text-muted-foreground" />{view === 'completed' ? 'Completed history' : 'Cancelled history'}<span className="rounded-md bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">{historyCount}</span></header>
             {data.history.length ? <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">{data.history.map((task: any) => <TaskCard key={task.id} task={task} members={members} now={now} returnTo={returnTo} canManage={false} />)}</div>
               : pastHistory ? <EmptyState compact icon={History} title="This page is no longer available" description={`Page ${page} is past the last page (${historyPages}).`} />
+              : historyCount > 0 ? <EmptyState compact icon={History} title="No tasks were returned for this page" />
               : <EmptyState compact icon={History} title={filtered && (q || type !== 'all') ? `No ${view} tasks match` : `No ${view} tasks`} />}
             {historyCount > TASK_PAGE_SIZE ? <footer className="flex items-center justify-between gap-3 border-t bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
               {pastHistory ? <nav aria-label="Pagination" className="ml-auto">
                 <Button asChild size="sm" variant="outline"><Link href={historyHref(page - 1)} aria-label="Previous page">Previous page</Link></Button>
               </nav> : <>
-                <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span>
+                {data.history.length > 0 ? <span>Showing {Math.min((page - 1) * TASK_PAGE_SIZE + 1, historyCount)}–{Math.min(page * TASK_PAGE_SIZE, historyCount)} of {historyCount}</span> : null}
                 <Pager page={page} pageCount={historyPages} hrefFor={historyHref} />
               </>}
             </footer> : null}

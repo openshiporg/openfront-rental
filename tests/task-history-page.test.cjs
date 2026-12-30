@@ -98,6 +98,31 @@ test('real last page, zero matches, no history, and unavailable remain distinct'
 });
 
 for (const view of ['completed', 'cancelled']) {
+  test(view + ': an empty page with a positive count is not an empty history', async () => {
+    const p = { view, type: 'turnover', q: 'Hall', page: '2' };
+    const html = renderToStaticMarkup(await board(p, 51, 0));
+    const footer = html.match(/<footer[\s\S]*?<\/footer>/)?.[0];
+    assert.ok(footer);
+    assert.match(html, /No tasks were returned for this page/);
+    assert.doesNotMatch(html, /Showing |No (completed|cancelled) tasks|no longer available/);
+    assert.match(footer, /Page 2 of 3/);
+    assert.match(footer, /aria-label="Previous page"/);
+    assert.match(footer, /aria-label="Next page"/);
+    const first = '/dashboard/platform/tasks?view=' + view + '&amp;type=turnover&amp;q=Hall';
+    assert.deepEqual([...footer.matchAll(/href="([^"]+)"/g)].map(m => m[1]), [first, first + '&amp;page=3']);
+    for (const [page, count] of [['1', 1], ['1', 26], ['2', 26], ['3', 51]]) {
+      const gap = await text({ view, page }, count, 0);
+      assert.match(gap, /No tasks were returned for this page/);
+      assert.doesNotMatch(gap, /Showing |No (completed|cancelled) tasks|no longer available/);
+    }
+    for (const [count, rows] of [[0, 0], [25, 0], [51, 25], [25, 1], [null, 0]]) {
+      const other = await text(p, count, rows);
+      assert.doesNotMatch(other, /No tasks were returned for this page/);
+      if (rows) assert.match(other, /Hall turnover 26/);
+      if (rows === 25) assert.match(other, /Showing 26–50 of 51/);
+    }
+  });
+
   test(view + ': preserve Previous on stale pages only where already paged', async () => {
     for (const count of [26, 50]) {
       const html = renderToStaticMarkup(await board({ view, type: 'turnover', q: 'Hall', page: '3' }, count, 0));
