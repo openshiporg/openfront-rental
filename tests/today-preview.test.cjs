@@ -95,6 +95,21 @@ for (const [field, empty, unavailable, target] of cases) {
     const missing = await html(field, 2, null);
     assert.ok(missing.includes(unavailable) && missing.includes('View all'));
   });
+  test(field + ': a preview cannot have fewer total records than visible rows', async () => {
+    for (const [count, n] of [[1, 2], [2, 3], [1, 25], [24, 25]]) {
+      const list = rows(field, n);
+      // Reuse the unknown-count presentation; the list length is not a new total.
+      const under = await html(field, count, list);
+      assert.ok(under.includes('—'));
+      assert.equal(under, await html(field, null, list));
+      assert.equal((under.match(/<li>/g) || []).length, n);
+      assert.ok(!under.includes(empty) && !under.includes(unavailable));
+      assert.ok(under.includes('href="/dashboard/platform/' + target + '"'));
+      const exact = await html(field, n, list);
+      assert.ok(!exact.includes('—'));
+      assert.ok(!exact.includes('View all'));
+    }
+  });
   test(field + ': returned rows take precedence over a contradictory zero', async () => {
     const out = await html(field, 0, rows(field, 1));
     assert.ok(out.includes('—'));
@@ -110,6 +125,7 @@ for (const [field, empty, unavailable, target] of cases) {
       const out = await html(field, count, rows(field, n));
       assert.ok(!out.includes(empty) && !out.includes(unavailable));
       assert.equal((out.match(/<li>/g) || []).length, n);
+      assert.ok(!out.includes('—'));
       if (count > n) assert.ok(out.includes('Showing ' + n + ' of ' + count));
       if (field === 'due') assert.doesNotMatch(out, /reservations|refunds|payments|Arriving today/);
     }

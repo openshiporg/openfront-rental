@@ -27,7 +27,8 @@ function stayRows(stays: any[]) {
 function dayPreview(items: any[] | null | undefined, count: number | null | undefined) {
   const rows = items ?? [];
   const empty = items != null && rows.length === 0 && count === 0;
-  return { rows, empty, count: count === 0 && !empty ? undefined : count ?? undefined };
+  const reliableCount = count != null && count >= rows.length && (count > 0 || empty);
+  return { rows, empty, count: reliableCount ? count : undefined };
 }
 
 /** Footer for a bounded preview: says how much is shown and links to the full queue. */
