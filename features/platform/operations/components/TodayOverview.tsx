@@ -23,6 +23,13 @@ function stayRows(stays: any[]) {
   }));
 }
 
+// A missing list or count cannot confirm an empty day. Keep any rows that did arrive.
+function dayPreview(items: any[] | null | undefined, count: number | null | undefined) {
+  const rows = items ?? [];
+  const empty = items != null && rows.length === 0 && count === 0;
+  return { rows, empty, count: count === 0 && !empty ? undefined : count ?? undefined };
+}
+
 /** Footer for a bounded preview: says how much is shown and links to the full queue. */
 function previewFooter(shown: number, total: number, href: string, noun: string): ReactNode {
   if (total <= shown) return undefined;
@@ -45,6 +52,9 @@ export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeo
       Your records are unchanged. Reservations, tasks, and payments are still available from the menu.
     </Callout>;
   }
+
+  const arrivals = dayPreview(data.arrivals, data.arrivalsCount);
+  const departures = dayPreview(data.departures, data.departuresCount);
 
   // Totals stay per currency; a total is shown only when every open refund was read.
   const refundTotals = sumByCurrency(data.refundAmounts || [], (refund: any) => refund.amountCents || 0, (refund: any) => refund.currencyCode);
@@ -87,16 +97,16 @@ export function TodayOverview({ overview }: { overview: Awaited<ReturnType<typeo
 
   return <div className="space-y-4">
     <StatTiles label="Today" items={[
-      { label: 'Arrivals', value: data.arrivalsCount, icon: ArrowDownLeft, href: queuePath('arriving_today') },
-      { label: 'Departures', value: data.departuresCount, icon: ArrowUpRight, href: queuePath('departing_today') },
+      { label: 'Arrivals', value: arrivals.count ?? '—', icon: ArrowDownLeft, href: queuePath('arriving_today') },
+      { label: 'Departures', value: departures.count ?? '—', icon: ArrowUpRight, href: queuePath('departing_today') },
       { label: 'In house', value: data.inHouseCount, icon: KeyRound, href: queuePath('in_stay') },
       { label: 'Requests', value: data.requestsCount, tone: data.requestsCount ? 'warning' : 'success', icon: UserRoundCheck, href: queuePath('pending') },
       { label: 'Refunds owed', value: refundValue, hint: refundHint, tone: data.refundsCount ? 'danger' : 'success', icon: CircleDollarSign, href: links.payments ? '/dashboard/platform/payments?view=exceptions' : undefined },
       { label: 'Awaiting reply', value: data.conversationsComplete ? awaitingReply.length : `${awaitingReply.length}+`, hint: data.conversationsComplete ? undefined : `in the latest ${(data.conversations || []).length} threads`, tone: awaitingReply.length ? 'warning' : 'success', icon: Inbox, href: links.inbox ? '/dashboard/platform/inbox' : undefined },
     ]} />
     <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Arriving today" icon={ArrowDownLeft} count={data.arrivalsCount} footer={previewFooter(data.arrivals.length, data.arrivalsCount, queuePath('arriving_today'), 'arrival')} flush><LinkRows items={stayRows(data.arrivals)} empty="No arrivals today." /></Section>
-      <Section title="Departing today" icon={ArrowUpRight} count={data.departuresCount} footer={previewFooter(data.departures.length, data.departuresCount, queuePath('departing_today'), 'departure')} flush><LinkRows items={stayRows(data.departures)} empty="No departures today." /></Section>
+      <Section title="Arriving today" icon={ArrowDownLeft} count={arrivals.count} footer={arrivals.count == null ? undefined : previewFooter(arrivals.rows.length, arrivals.count, queuePath('arriving_today'), 'arrival')} flush><LinkRows items={stayRows(arrivals.rows)} empty={arrivals.empty ? 'No arrivals today.' : 'Arrival preview unavailable.'} /></Section>
+      <Section title="Departing today" icon={ArrowUpRight} count={departures.count} footer={departures.count == null ? undefined : previewFooter(departures.rows.length, departures.count, queuePath('departing_today'), 'departure')} flush><LinkRows items={stayRows(departures.rows)} empty={departures.empty ? 'No departures today.' : 'Departure preview unavailable.'} /></Section>
       <Section title="Requests to approve" icon={UserRoundCheck} count={data.requestsCount} footer={previewFooter(data.requests.length, data.requestsCount, queuePath('pending'), 'request')} flush><LinkRows items={stayRows(data.requests)} empty="No requests waiting." /></Section>
       <Section title="Needs attention" icon={ClipboardCheck} count={attentionCount} description={truncated.length ? `Preview: showing ${attention.length} of ${attentionCount}${data.conversationsComplete ? '' : '+'}` : undefined} footer={truncated.length ? <span className="flex flex-wrap gap-x-3 gap-y-1">{truncated.map((entry) => <Link key={entry.label} href={entry.href} className="font-medium text-foreground underline-offset-4 hover:underline">Showing {entry.label}</Link>)}</span> : undefined} flush><LinkRows items={attention} empty="Nothing needs attention." /></Section>
     </div>
@@ -133,16 +143,17 @@ function TaskDay({ overview }: { overview: Extract<Awaited<ReturnType<typeof get
       Your tasks are unchanged and still open from Tasks in the menu.
     </Callout>;
   }
+  const due = dayPreview(data.due, data.dueCount);
   return <div className="space-y-4">
     <StatTiles label="Today" items={[
-      { label: 'Due in 24h', value: data.dueCount, tone: data.dueCount ? 'warning' : 'success', icon: Clock, href: `${TASKS}?view=due_soon` },
+      { label: 'Due in 24h', value: due.count ?? '—', tone: due.empty ? 'success' : 'warning', icon: Clock, href: `${TASKS}?view=due_soon` },
       { label: 'Late', value: data.lateCount, tone: data.lateCount ? 'danger' : 'success', icon: AlertTriangle, href: `${TASKS}?view=overdue` },
       { label: 'In progress', value: data.inProgressCount, icon: ClipboardCheck, href: TASKS },
       { label: 'Blocked', value: data.blockedCount, tone: data.blockedCount ? 'warning' : 'success', icon: Ban, href: `${TASKS}?view=blocked` },
     ]} />
     {data.late.length ? <Section title="Late" icon={AlertTriangle} count={data.lateCount} footer={previewFooter(data.late.length, data.lateCount, `${TASKS}?view=overdue`, 'task')} flush><LinkRows items={taskRows(data.late, `${TASKS}?view=overdue`, data.now)} /></Section> : null}
     <div className="grid gap-4 lg:grid-cols-2">
-      <Section title="Due in the next 24 hours" icon={Clock} count={data.dueCount} footer={previewFooter(data.due.length, data.dueCount, `${TASKS}?view=due_soon`, 'task')} flush><LinkRows items={taskRows(data.due, `${TASKS}?view=due_soon`)} empty="Nothing due in the next 24 hours." /></Section>
+      <Section title="Due in the next 24 hours" icon={Clock} count={due.count} footer={due.count == null ? undefined : previewFooter(due.rows.length, due.count, `${TASKS}?view=due_soon`, 'task')} flush><LinkRows items={taskRows(due.rows, `${TASKS}?view=due_soon`)} empty={due.empty ? 'Nothing due in the next 24 hours.' : 'Due task preview unavailable.'} /></Section>
       <Section title="In progress" icon={ClipboardCheck} count={data.inProgressCount} footer={previewFooter(data.inProgress.length, data.inProgressCount, TASKS, 'task')} flush><LinkRows items={taskRows(data.inProgress, TASKS)} empty="Nothing is underway." /></Section>
     </div>
     {data.blocked.length ? <Section title="Blocked" icon={Ban} count={data.blockedCount} footer={previewFooter(data.blocked.length, data.blockedCount, `${TASKS}?view=blocked`, 'task')} flush><LinkRows items={taskRows(data.blocked, `${TASKS}?view=blocked`)} /></Section> : null}
