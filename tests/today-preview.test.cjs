@@ -48,18 +48,20 @@ const load = loader({
   } },
 });
 const page = load('app/dashboard/(admin)/platform/today/page').default;
+const taskOnly = field => field === 'due' || field === 'inProgress';
 const cases = [
+  ['inProgress', 'Nothing is underway.', 'In-progress task preview unavailable.', 'tasks'],
   ['arrivals', 'No arrivals today.', 'Arrival preview unavailable.', 'reservations?view=arriving_today'],
   ['departures', 'No departures today.', 'Departure preview unavailable.', 'reservations?view=departing_today'],
   ['due', 'Nothing due in the next 24 hours.', 'Due task preview unavailable.', 'tasks?view=due_soon'],
 ];
 function rows(field, n) {
-  return Array.from({ length: n }, (_, i) => field === 'due'
-    ? { id: String(i), title: 'Turnover ' + i, status: 'assigned', dueAt: '2026-12-30T09:00:00Z' }
+  return Array.from({ length: n }, (_, i) => taskOnly(field)
+    ? { id: String(i), title: 'Turnover ' + i, status: field === 'due' ? 'assigned' : 'in_progress', dueAt: '2026-12-30T09:00:00Z' }
     : { id: 'stay' + i, confirmationCode: 'Hall ' + i, status: field === 'arrivals' ? 'confirmed' : 'in_stay', checkInDate: '2026-12-30', checkOutDate: '2027-01-01' });
 }
 async function desk(field, count, items, failed = false) {
-  full = field !== 'due';
+  full = !taskOnly(field);
   queries = [];
   const keys = full ? ['arrivals', 'departures', 'inHouse', 'requests', 'unpaid', 'refunds', 'tasks', 'conversations'] : ['late', 'due', 'blocked', 'inProgress'];
   payload = {};
@@ -127,7 +129,7 @@ for (const [field, empty, unavailable, target] of cases) {
       assert.equal((out.match(/<li>/g) || []).length, n);
       assert.ok(!out.includes('—'));
       if (count > n) assert.ok(out.includes('Showing ' + n + ' of ' + count));
-      if (field === 'due') assert.doesNotMatch(out, /reservations|refunds|payments|Arriving today/);
+      if (taskOnly(field)) assert.doesNotMatch(out, /reservations|refunds|payments|Arriving today/);
     }
     const failed = await html(field, 0, [], true);
     assert.match(failed, /Try again/);

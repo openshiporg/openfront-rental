@@ -145,17 +145,18 @@ function TaskDay({ overview }: { overview: Extract<Awaited<ReturnType<typeof get
     </Callout>;
   }
   const due = dayPreview(data.due, data.dueCount);
+  const underway = dayPreview(data.inProgress, data.inProgressCount);
   return <div className="space-y-4">
     <StatTiles label="Today" items={[
       { label: 'Due in 24h', value: due.count ?? '—', tone: due.empty ? 'success' : 'warning', icon: Clock, href: `${TASKS}?view=due_soon` },
       { label: 'Late', value: data.lateCount, tone: data.lateCount ? 'danger' : 'success', icon: AlertTriangle, href: `${TASKS}?view=overdue` },
-      { label: 'In progress', value: data.inProgressCount, icon: ClipboardCheck, href: TASKS },
+      { label: 'In progress', value: underway.count ?? '—', icon: ClipboardCheck, href: TASKS },
       { label: 'Blocked', value: data.blockedCount, tone: data.blockedCount ? 'warning' : 'success', icon: Ban, href: `${TASKS}?view=blocked` },
     ]} />
     {data.late.length ? <Section title="Late" icon={AlertTriangle} count={data.lateCount} footer={previewFooter(data.late.length, data.lateCount, `${TASKS}?view=overdue`, 'task')} flush><LinkRows items={taskRows(data.late, `${TASKS}?view=overdue`, data.now)} /></Section> : null}
     <div className="grid gap-4 lg:grid-cols-2">
       <Section title="Due in the next 24 hours" icon={Clock} count={due.count} footer={due.count == null ? undefined : previewFooter(due.rows.length, due.count, `${TASKS}?view=due_soon`, 'task')} flush><LinkRows items={taskRows(due.rows, `${TASKS}?view=due_soon`)} empty={due.empty ? 'Nothing due in the next 24 hours.' : 'Due task preview unavailable.'} /></Section>
-      <Section title="In progress" icon={ClipboardCheck} count={data.inProgressCount} footer={previewFooter(data.inProgress.length, data.inProgressCount, TASKS, 'task')} flush><LinkRows items={taskRows(data.inProgress, TASKS)} empty="Nothing is underway." /></Section>
+      <Section title="In progress" icon={ClipboardCheck} count={underway.count} footer={underway.count == null ? undefined : previewFooter(underway.rows.length, underway.count, TASKS, 'task')} flush><LinkRows items={taskRows(underway.rows, TASKS)} empty={underway.empty ? 'Nothing is underway.' : 'In-progress task preview unavailable.'} /></Section>
     </div>
     {data.blocked.length ? <Section title="Blocked" icon={Ban} count={data.blockedCount} footer={previewFooter(data.blocked.length, data.blockedCount, `${TASKS}?view=blocked`, 'task')} flush><LinkRows items={taskRows(data.blocked, `${TASKS}?view=blocked`)} /></Section> : null}
   </div>;
